@@ -10,6 +10,16 @@
       "source": "/garden/:path*",
       "destination": "/:path*",
       "permanent": true
+    },
+    {
+      "source": "/personal-software/",
+      "destination": "/personal-projects/",
+      "permanent": true
+    },
+    {
+      "source": "/personal-software",
+      "destination": "/personal-projects/",
+      "permanent": true
     }
   ],
   "headers": [
