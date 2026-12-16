@@ -249,7 +249,7 @@
     },
     {
       "title": "Dual Scan",
-      "text": "Software for my Minolta Dimage Scan Dual IV, a film scanner from 2005, so I no longer need VueScan. It scans a roll once at full quality, lets me make a base edit live without rescanning, and exports a JPEG, a 16-bit TIFF or the raw scan. Built with Claude Code; it talks to the scanner through the open-source SANE driver, built right into the app.",
+      "text": "Software for my Minolta Dimage Scan Dual IV, a film scanner from 2005, so I no longer need VueScan. It scans a roll once at full quality, lets me make a base edit live without rescanning, and exports a JPEG, a 16-bit TIFF or the raw scan. There’s a Mac app, and a version that runs on an Intel Compute Stick next to the scanner, which I use from my iPad over Wi-Fi, with keyboard shortcuts that work like a Noritsu. Built with Claude Code; it talks to the scanner through the open-source SANE driver.",
       "tags": [
         "personal software",
         "app",
@@ -262,6 +262,25 @@
         "img/dual-scan-2.jpg",
         "img/dual-scan-3.jpg",
         "img/dual-scan-4.jpg"
+      ]
+    },
+    {
+      "title": "EZ-FLASH Omega",
+      "text": "A new menu for the EZ-FLASH Omega, the flash cart in my Game Boy Advance. The official kernel underneath, with everything on screen redrawn: folders and games on a slide rule borrowed from Ukur, recently played first, a calm settings list and a new in-game menu for save states. Black, Geist type, no icons. Built with Claude Code, in C and ARM assembly. The last picture is the stock menu.",
+      "tags": [
+        "personal software",
+        "code",
+        "games"
+      ],
+      "images": [
+        "img/ezflash-1.jpg",
+        "img/ezflash-2.jpg",
+        "img/ezflash-3.jpg",
+        "img/ezflash-4.jpg",
+        "img/ezflash-5.jpg",
+        "img/ezflash-6.jpg",
+        "img/ezflash-7.jpg",
+        "img/ezflash-8.jpg"
       ]
     },
     {
