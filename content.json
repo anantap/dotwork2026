@@ -251,6 +251,8 @@
     {
       "title": "Dual Scan",
       "text": "Software for my Minolta Dimage Scan Dual IV, a film scanner from 2005, so I no longer need VueScan. It scans a roll once at full quality, lets me make a base edit live without rescanning, and exports a JPEG, a 16-bit TIFF or the raw scan. There’s a Mac app, and a version that runs on an Intel Compute Stick next to the scanner, which I use from my iPad over Wi-Fi, with keyboard shortcuts that work like a Noritsu. Built with Claude Code; it talks to the scanner through the open-source SANE driver.",
+      "link": "https://ananta.work/dualscan/",
+      "linkLabel": "Try the web version",
       "tags": [
         "personal projects",
         "app",
