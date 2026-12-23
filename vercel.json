@@ -20,6 +20,16 @@
       "source": "/personal-software",
       "destination": "/personal-projects/",
       "permanent": true
+    },
+    {
+      "source": "/ez-flash-omega/",
+      "destination": "/handheld-launchers/",
+      "permanent": true
+    },
+    {
+      "source": "/ez-flash-omega",
+      "destination": "/handheld-launchers/",
+      "permanent": true
     }
   ],
   "headers": [

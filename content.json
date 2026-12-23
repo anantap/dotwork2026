@@ -269,21 +269,24 @@
       ]
     },
     {
-      "title": "EZ-FLASH Omega",
-      "text": "A new menu for the EZ-FLASH Omega, the flash cart in my Game Boy Advance. The official kernel underneath, with everything on screen redrawn: folders and games on a slide rule borrowed from Ukur, recently played first, a calm settings list and a new in-game menu for save states. Black, Geist type, no icons. Built with Claude Code, in C and ARM assembly. The last picture is the stock menu.",
+      "title": "Handheld Launchers",
+      "text": "One launcher for two old handhelds: the Game Boy Advance, through its EZ-FLASH Omega flash cart, and the PSP Go. Both open on the same five words: Continue, Recently played, Favourites, All games, Settings.\n\nIt started on the Game Boy, with the slide rule from Ukur, my light meter app: folders on one scale, games on the other. But you only saw two or three names at a time.\n\nFor the PSP I kept Ukur’s look and borrowed the way Batocera moves. Home and the game list are two screens next to each other, and when you open a list, their tick scales pass like halves of one ruler. Then I took that back to the Game Boy.\n\nThe PSP has room for a picture from the game itself. The Game Boy, with a third of the pixels, only gets names, in the smallest Geist Pixel that keeps every stroke. Both are black, with one typeface and a violet square for where you are.\n\nBuilt with Claude, in C and ARM assembly, on top of EZ-FLASH’s kernel and the ARK firmware. The PSP version is a work in progress. The screens are from an emulator, with made-up games. The last two pictures are the slide rule, and the menu the cart came with.",
       "tags": [
         "personal projects",
         "code",
-        "games"
+        "games",
+        "WIP"
       ],
       "images": [
-        "img/ezflash-1.jpg",
+        "img/handheld-gba-0.jpg",
+        "img/handheld-psp-0.jpg",
+        "img/handheld-psp-1.jpg",
+        "img/handheld-psp-2.jpg",
+        "img/handheld-gba-1.jpg",
+        "img/handheld-gba-2.jpg",
+        "img/handheld-gba-3.jpg",
+        "img/handheld-gba-4.jpg",
         "img/ezflash-2.jpg",
-        "img/ezflash-3.jpg",
-        "img/ezflash-4.jpg",
-        "img/ezflash-5.jpg",
-        "img/ezflash-6.jpg",
-        "img/ezflash-7.jpg",
         "img/ezflash-8.jpg"
       ]
     },
