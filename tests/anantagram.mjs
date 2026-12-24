@@ -25,7 +25,7 @@ for (const [name, opts] of [['desktop', { viewport: { width: 1280, height: 800 }
   const ctx = await b.newContext(opts), errs = [];
   const p = await ctx.newPage(); p.on('pageerror', e => errs.push(String(e))); p.on('dialog', d => d.accept());
   const now = () => p.evaluate(() => document.querySelector('#nums .on')?.getAttribute('aria-label'));
-  if (name === 'desktop') { await p.goto(`${SITE}/anantagram/`); await sleep(600); check(await now() === 'January 2027, empty frame 1', 'nothing published: ten empty frames in January', await p.locator('.shot.empty').count()); await p.screenshot({ path: `${OUT}/empty-desktop.png` }); }
+  if (name === 'desktop') { await p.goto(`${SITE}/anantagram/`); await sleep(600); check(await now() === 'January 2027, empty frame 1', 'nothing published: ten empty frames in January', await p.locator('.shot.empty').count()); check(await p.locator('#nums .third').count() === 18, 'two third stops between the numbers'); await p.screenshot({ path: `${OUT}/empty-desktop.png` }); }
   check(!(await (await fetch(`${SITE}/anantagram/`)).text()).includes('upload/"'), `${name}: no link to the upload page`);
 
   await p.goto(`${SITE}/anantagram/upload/`); await p.waitForSelector('#login:not([hidden])');

@@ -46,7 +46,8 @@ h1 img { display: block; width: min(300px, 78vw, 38svh); height: auto; } /* land
 .row button:disabled { color: #444; cursor: default; }
 #months button { top: 0; width: 88px; margin-left: -44px; }
 #nums button { top: 64px; }
-.row i { position: absolute; top: 52px; width: 1px; height: 6px; background: var(--line); }
+.row i { position: absolute; top: 50px; width: 1px; height: 8px; background: rgba(255, 255, 255, .5); }
+.row i.third { top: 52px; height: 4px; background: var(--line); }
 #needle { position: absolute; left: 50%; top: 43px; width: 1px; height: 22px; background: #fff; }
 #sq { position: absolute; left: 50%; top: 112px; width: 8px; height: 8px; margin-left: -4px; background: var(--accent); }
 #note { position: fixed; inset: auto 16px 50%; text-align: center; color: var(--dim); }
@@ -95,7 +96,9 @@ h1 img { display: block; width: min(300px, 78vw, 38svh); height: auto; } /* land
   const mb = months.map((mo, k) => { const b = document.createElement('button'); b.textContent = NAMES[mo.m - 1] + (mo.m === 1 && k ? ` ${String(mo.y).slice(2)}` : ''); b.setAttribute('aria-label', `${LONG[mo.m - 1]} ${mo.y}`);
     b.style.left = k * MSTEP + 'px'; b.disabled = mo.first < 0; b.dataset.go = mo.first; $('months').append(b); return b; });
   const nb = shots.map((s, i) => { const b = document.createElement('button'), t = document.createElement('i'); b.textContent = s.n; b.setAttribute('aria-label', s.label);
-    b.style.left = t.style.left = X[i] + 'px'; b.dataset.go = i; $('nums').append(t, b); return b; });
+    b.style.left = t.style.left = X[i] + 'px'; b.dataset.go = i; $('nums').append(t, b);
+    if (i) for (const k of [1, 2]) { const h = document.createElement('i'); h.className = 'third'; h.style.left = Math.round(X[i - 1] + (X[i] - X[i - 1]) * k / 3) + 'px'; $('nums').append(h); } // third stops
+    return b; });
 
   // open on the month in the address (#2027-03), otherwise on the newest one
   const wanted = () => months.find(m => '#' + m.id === location.hash && m.first >= 0);
