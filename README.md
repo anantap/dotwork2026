@@ -55,8 +55,9 @@ You never need to edit the page for content.
 ### Anantagram
 
 `/anantagram/` shows ten pictures a month on one sideways timeline; `#2027-03` in the address opens that month.
-Fill it at **`/anantagram/upload/`** (not linked anywhere): pick a month, add up to ten pictures, put them in order,
-*Publish*. Pictures are resized in the browser, which also strips their location. Like bami.blog, they live in Vercel
+Fill it at **`/anantagram/upload/`** (not linked anywhere): pick a month, add up to ten pictures and *Publish*. The
+scale shows the day each picture was taken, read from the photo itself; change it, or leave it empty, by tapping the
+picture. Pictures with a day stay in date order. Pictures are resized in the browser, which also strips their location. Like bami.blog, they live in Vercel
 Blob, not in this repository, so publishing needs no deploy and a picture you remove is deleted.
 
 One-time setup in Vercel → your project: *Storage* → connect a **public** Blob store; *Settings → Environment

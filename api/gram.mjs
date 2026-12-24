@@ -1,14 +1,16 @@
 // Anantagram, the monthly ten pictures. Pictures and the list of them live in a public Vercel Blob store (Storage tab).
-// GET  /api/gram          → {months: {"2027-01": [{src, w, h}]}}, for the page. Anyone may read it.
+// GET  /api/gram          → {months: {"2027-01": [{src, w, h, day}]}}, for the page. Anyone may read it.
+//                           day is the day of the month it was taken, or null when that isn’t known.
 // GET  /api/gram?edit     → the same, uncached and with its version, for the upload page.
 // POST /api/gram {month, data (base64)}             → stores one picture, returns its src. It isn't on the page yet.
-// POST /api/gram {month, photos: [{src, w, h}], version} → sets that month's pictures, in order. Pictures taken out are deleted.
+// POST /api/gram {month, photos: [{src, w, h, day}], version} → sets that month's pictures, in order. Pictures taken out are deleted.
 // Every publish writes a new list file and removes the older ones: overwriting one file could serve an old copy for a while.
 import { send, readBody, fromAdmin, loggedIn, config, fail } from './_lib.mjs';
 import { put, del, list } from './_blob.mjs';
 
 const LIST = 'anantagram/list/', PICS = 'anantagram/photos/', MAX = 10;
 const MONTH = /^20\d\d-(0[1-9]|1[0-2])$/, size = v => Number.isInteger(v) && v > 0 && v <= 10000;
+const dayOf = (v, month) => v == null || (Number.isInteger(v) && v >= 1 && v <= new Date(Date.UTC(+month.slice(0, 4), +month.slice(5), 0)).getUTCDate());
 const TYPES = [['jpg', 'image/jpeg', [0xff, 0xd8, 0xff]], ['png', 'image/png', [0x89, 0x50, 0x4e, 0x47]], ['webp', 'image/webp', [0x52, 0x49, 0x46, 0x46]]];
 const stored = () => Boolean(process.env.BLOB_READ_WRITE_TOKEN || process.env.BLOB_STORE_ID);
 
@@ -55,10 +57,11 @@ export default async function handler(req, res) {
     if (now.version !== (body.version || '')) return send(res, 409, { error: 'The pictures changed somewhere else since you opened this page. Reload and try again.' });
     const have = new Set((await files(PICS)).map(b => b.url)), keep = new Set(photos.map(p => p?.src));
     if (photos.some(p => !p || !have.has(p.src) || !size(p.w) || !size(p.h))) return send(res, 400, { error: 'One of the pictures didn’t upload properly. Remove it and add it again.' });
+    if (photos.some(p => !dayOf(p.day, month))) return send(res, 400, { error: 'One of the days isn’t in this month.' });
     if (keep.size !== photos.length) return send(res, 400, { error: 'The same picture is in there twice.' });
 
     const gone = (now.months[month] || []).map(p => p.src).filter(s => !keep.has(s));
-    if (photos.length) now.months[month] = photos.map(({ src, w, h }) => ({ src, w, h })); else delete now.months[month];
+    if (photos.length) now.months[month] = photos.map(({ src, w, h, day }) => ({ src, w, h, day: day ?? null })); else delete now.months[month];
     const months = Object.fromEntries(Object.entries(now.months).sort(([a], [b]) => a < b ? -1 : 1));
     const saved = await put(`${LIST}${String(Date.now()).padStart(15, '0')}.json`, JSON.stringify({ months }), { access: 'public', contentType: 'application/json' });
     // it's published from here on, so a failed clean-up isn't an error
