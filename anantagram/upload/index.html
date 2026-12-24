@@ -1,0 +1,162 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<title>Anantagram upload</title>
+<meta name="theme-color" content="#000000">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<!-- Fills a month of /anantagram/. Same password and API as /admin/; pictures are resized here, which also strips their location. -->
+<style>
+@font-face { font-family: "Geist Pixel"; src: url(/fonts/geist-pixel-41cc3c73.woff2) format("woff2"); font-display: swap; }
+@font-face { font-family: "Geist"; src: url(/fonts/geist-d0250e38.woff2) format("woff2"); font-display: swap; }
+:root { color-scheme: dark; --ink: #f2f2f2; --dim: #8b8b8b; --line: rgba(255, 255, 255, .22); --accent: #7c7cff; --bad: #ff8f8f; --pixel: "Geist Pixel", ui-monospace, Menlo, monospace; }
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+[hidden] { display: none !important; }
+body { margin: 0; background: #000; color: var(--ink); font: 16px/24px "Geist", "Helvetica Neue", Arial, sans-serif; }
+main { max-width: 960px; margin: 0 auto; padding: max(16px, env(safe-area-inset-top, 0px)) 16px 128px; }
+button, input, select { font: inherit; color: inherit; border-radius: 0; }
+button { background: none; border: 0; padding: 0; cursor: pointer; }
+button:disabled { cursor: default; color: #5a5a5a; }
+:focus-visible { outline: 1px solid var(--ink); outline-offset: 3px; }
+h1 { margin: 0 0 24px; } h1 img { display: block; width: 184px; height: auto; }
+p { margin: 0 0 16px; color: var(--dim); max-width: 60ch; }
+.pix { font-family: var(--pixel); }
+#login { max-width: 320px; } #login label { display: block; margin-bottom: 8px; }
+#pw { width: 100%; height: 48px; padding: 0 12px; background: #000; border: 1px solid var(--line); margin-bottom: 16px; }
+.main { height: 48px; padding: 0 24px; border-radius: 24px; background: var(--ink); color: #000; font-family: var(--pixel); }
+.main:disabled { background: #2a2a2a; color: var(--dim); }
+.top { display: flex; justify-content: space-between; align-items: center; gap: 16px; margin-bottom: 16px; }
+#month { height: 48px; max-width: 70%; padding: 0 32px 0 0; border: 0; font: 24px/32px var(--pixel); appearance: none; -webkit-appearance: none;
+  background: #000 linear-gradient(var(--accent), var(--accent)) no-repeat right 8px center / 8px 8px; }
+#count { font-family: var(--pixel); color: var(--dim); }
+#grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+#grid button { position: relative; aspect-ratio: 3 / 2; background: #0c0c0c; overflow: hidden; }
+#grid button.add { background: none; box-shadow: inset 0 0 0 1px var(--line); color: var(--dim); font: 24px/32px var(--pixel); }
+#grid img { display: block; width: 100%; height: 100%; object-fit: contain; }
+#grid span { position: absolute; left: 0; top: 0; padding: 0 8px; background: #000; font-family: var(--pixel); }
+#grid .sel { outline: 2px solid var(--accent); outline-offset: 0; }
+.tools { display: flex; flex-wrap: wrap; gap: 0 24px; min-height: 48px; align-items: center; margin-bottom: 8px; font-family: var(--pixel); }
+.tools button { min-height: 48px; }
+#hint { margin: 0; font-family: "Geist", Arial, sans-serif; }
+.bar { position: fixed; inset: auto 0 0; background: #000; border-top: 1px solid var(--line); padding: 12px 16px max(12px, env(safe-area-inset-bottom, 0px)); }
+.bar > div { max-width: 928px; margin: 0 auto; display: flex; justify-content: space-between; align-items: center; gap: 16px; }
+#status { min-width: 0; color: var(--dim); font-size: 14px; line-height: 20px; } #status.bad, #err { color: var(--bad); } #status a { color: var(--ink); }
+@media (min-width: 700px) { #grid { grid-template-columns: repeat(5, minmax(0, 1fr)); } }
+</style>
+<body>
+<main>
+  <h1><a href="/anantagram/"><img src="/anantagram/logo.svg" width="184" height="75" alt="Anantagram"></a></h1>
+  <p id="wait">Loading…</p>
+  <form id="login" hidden>
+    <label for="pw">Password</label>
+    <input id="pw" type="password" autocomplete="current-password" required>
+    <p id="err" role="alert" hidden></p>
+    <button class="main">Log in</button>
+  </form>
+  <section id="edit" hidden>
+    <div class="top"><select id="month" aria-label="Month"></select><span id="count"></span></div>
+    <div class="tools"><p id="hint"></p><button id="left" type="button">Earlier</button><button id="right" type="button">Later</button><button id="del" type="button">Remove</button></div>
+    <div id="grid"></div>
+  </section>
+</main>
+<div class="bar" id="bar" hidden><div><span id="status" role="status"></span><button class="main" id="save" type="button" disabled>Publish</button></div></div>
+<input id="pick" type="file" accept="image/*" multiple hidden>
+<script>
+(() => {
+  const $ = id => document.getElementById(id), MAX = 10, FIRST = 2027;
+  const LONG = 'January February March April May June July August September October November December'.split(' ');
+  const api = async (path, opts = {}) => {
+    let r; try { r = await fetch('/api/' + path, { ...opts, headers: { 'x-admin': '1', ...(opts.body ? { 'content-type': 'application/json' } : {}) }, credentials: 'same-origin' }); }
+    catch { return { status: 0, ok: false, error: 'No connection. Your pictures are still here, so try again.' }; }
+    let j = {}; try { j = await r.json(); } catch {}
+    return { ...j, status: r.status, ok: r.ok, error: r.ok ? '' : j.error || 'Something went wrong. Try again in a moment.' };
+  };
+  let months = {}, sha = '', list = [], sel = -1, dirty = false, busy = false, month = '';
+  const mem = new Map();                           // pictures sent in this visit, shown from memory until the site has them
+  const name = id => `${LONG[+id.slice(5) - 1]} ${id.slice(0, 4)}`;
+  const say = (t, bad) => { $('status').textContent = t; $('status').className = bad ? 'bad' : ''; };
+  addEventListener('beforeunload', e => { if (dirty || busy) { e.preventDefault(); e.returnValue = ''; } });
+
+  function draw() {
+    $('count').textContent = `${list.length} of ${MAX}`; $('grid').replaceChildren();
+    list.forEach((p, i) => {
+      const b = document.createElement('button'), im = document.createElement('img'), n = document.createElement('span');
+      b.type = 'button'; b.className = i === sel ? 'sel' : ''; b.setAttribute('aria-pressed', i === sel); b.setAttribute('aria-label', `Picture ${i + 1}`);
+      im.src = p.url || mem.get(p.src) || '/' + p.src; im.alt = ''; n.textContent = i + 1; b.append(im, n);
+      b.onclick = () => { if (busy) return; if (sel < 0) sel = i; else if (sel === i) sel = -1; else { list.splice(i, 0, ...list.splice(sel, 1)); sel = -1; touch(); } draw(); };
+      $('grid').append(b);
+    });
+    for (let i = list.length; i < MAX; i++) { const b = document.createElement('button'); b.type = 'button'; b.className = 'add'; b.textContent = i + 1; b.setAttribute('aria-label', `Add picture ${i + 1}`); b.onclick = () => { if (!busy) $('pick').click(); }; $('grid').append(b); }
+    const on = sel >= 0; for (const id of ['left', 'right', 'del']) $(id).hidden = !on;
+    $('left').disabled = sel === 0; $('right').disabled = sel === list.length - 1;
+    $('hint').hidden = on; $('hint').textContent = list.length ? 'Tap a picture to move or remove it.' : 'Tap a frame to add up to ten pictures.';
+    $('save').disabled = busy || !dirty; $('month').disabled = busy;
+  }
+  const touch = () => { dirty = true; say('Not published yet'); };
+  function show(id) { month = $('month').value = id; list = (months[id] || []).map(p => ({ ...p })); sel = -1; dirty = false; say(''); draw(); }
+  $('month').onchange = e => { if (dirty && !confirm(`Leave ${name(month)} without publishing?`)) { e.target.value = month; return; } show(e.target.value); };
+  const move = by => { const [p] = list.splice(sel, 1); sel += by; list.splice(sel, 0, p); touch(); draw(); };
+  $('left').onclick = () => move(-1); $('right').onclick = () => move(1);
+  $('del').onclick = () => { list.splice(sel, 1); sel = -1; touch(); draw(); };
+
+  // Drawing a picture on a canvas makes it smaller and leaves its location and camera details behind
+  async function prepare(file) {
+    const url = URL.createObjectURL(file), im = new Image(); im.src = url;
+    try {
+      await im.decode();
+      const k = Math.min(1, 2000 / Math.max(im.naturalWidth, im.naturalHeight)), c = document.createElement('canvas');
+      c.width = Math.max(1, Math.round(im.naturalWidth * k)); c.height = Math.max(1, Math.round(im.naturalHeight * k));
+      const x = c.getContext('2d'); x.fillStyle = '#000'; x.fillRect(0, 0, c.width, c.height); x.drawImage(im, 0, 0, c.width, c.height);
+      let blob; for (const q of [.85, .75, .6]) { blob = await new Promise(ok => c.toBlob(ok, 'image/jpeg', q)); if (blob && blob.size < 2_800_000) break; }
+      if (!blob) throw 0;
+      return { blob, url: URL.createObjectURL(blob), w: c.width, h: c.height };
+    } finally { URL.revokeObjectURL(url); }
+  }
+  $('pick').onchange = async e => {
+    const files = [...e.target.files]; e.target.value = ''; if (!files.length) return;
+    busy = true; sel = -1; draw(); let bad = 0; const room = MAX - list.length, take = files.slice(0, room);
+    for (const [i, f] of take.entries()) { say(`Preparing ${i + 1} of ${take.length}`); try { list.push(await prepare(f)); dirty = true; draw(); } catch { bad++; } }
+    busy = false; draw();
+    if (bad) say(`${bad} couldn’t be read. Export ${bad > 1 ? 'them' : 'it'} as JPG first.`, true); else if (files.length > room) say(`Only the first ${room} fit.`); else say('Not published yet');
+  };
+
+  const b64 = blob => new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(r.result.split(',')[1]); r.onerror = no; r.readAsDataURL(blob); });
+  $('save').onclick = async () => {
+    busy = true; sel = -1; draw();
+    const stop = r => { busy = false; draw(); say(r.error, true); if (r.status === 401) { $('login').hidden = false; $('pw').focus(); scrollTo(0, 0); } };
+    const fresh = list.filter(p => !p.src);
+    for (const [i, p] of fresh.entries()) {
+      say(`Uploading ${i + 1} of ${fresh.length}`);
+      const r = await api('image', { method: 'POST', body: JSON.stringify({ name: `gram-${month}`, data: await b64(p.blob) }) });
+      if (!r.ok) return stop(r);
+      p.src = r.path; p.sha = r.sha; mem.set(p.src, p.url);          // a retry carries on from here
+    }
+    say('Publishing');
+    const r = await api('gram', { method: 'POST', body: JSON.stringify({ month, baseSha: sha, photos: list.map(({ src, w, h, sha }) => ({ src, w, h, sha })) }) });
+    if (!r.ok) return stop(r);
+    months = r.months; sha = r.sha; busy = false; show(month);
+    say('Published. Live in about a minute: '); const a = document.createElement('a'); a.href = `/anantagram/#${month}`; a.textContent = `see ${LONG[+month.slice(5) - 1]}`; $('status').append(a);
+  };
+
+  async function load() {
+    const r = await api('gram'); $('wait').hidden = true;
+    if (r.status === 401) { $('login').hidden = false; return; }
+    if (!r.ok) { $('wait').hidden = false; $('wait').textContent = r.error; return; }
+    $('login').hidden = true; $('edit').hidden = $('bar').hidden = false;
+    if (dirty) { sha = r.sha; months = r.months; say('Logged in again. Press Publish.'); draw(); return; }
+    months = r.months; sha = r.sha;
+    const now = new Date(), y = Math.max(FIRST, now.getFullYear()), ids = [];
+    for (let k = FIRST; k <= y; k++) for (let m = 1; m <= 12; m++) ids.push(`${k}-${String(m).padStart(2, '0')}`);
+    $('month').replaceChildren(...ids.map(id => new Option(name(id), id)));
+    const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+    show(ids.includes(today) ? today : ids[0]);
+  }
+  $('login').onsubmit = async e => {
+    e.preventDefault(); const r = await api('login', { method: 'POST', body: JSON.stringify({ password: $('pw').value }) });
+    $('err').hidden = r.ok; $('err').textContent = r.error; if (r.ok) { $('pw').value = ''; load(); }
+  };
+  load();
+})();
+</script>

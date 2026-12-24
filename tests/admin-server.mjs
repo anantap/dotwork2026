@@ -8,7 +8,7 @@ import crypto from 'node:crypto';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.mjs': 'text/javascript', '.json': 'application/json', '.jpg': 'image/jpeg', '.png': 'image/png', '.webp': 'image/webp', '.css': 'text/css' };
+const TYPES = { '.svg': 'image/svg+xml', '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.mjs': 'text/javascript', '.json': 'application/json', '.jpg': 'image/jpeg', '.png': 'image/png', '.webp': 'image/webp', '.css': 'text/css' };
 
 // ---------- a tiny in-memory git repository with the GitHub endpoints the admin uses ----------
 function fakeGitHub({ token = 'test-token', branch = 'main' } = {}) {
@@ -16,7 +16,7 @@ function fakeGitHub({ token = 'test-token', branch = 'main' } = {}) {
   const blobSha = buf => crypto.createHash('sha1').update(`blob ${buf.length}\0`).update(buf).digest('hex');
   const putBlob = buf => { const sha = blobSha(buf); blobs.set(sha, buf); return sha; };
   const putTree = files => { const sha = crypto.createHash('sha1').update(JSON.stringify([...files].sort())).digest('hex'); trees.set(sha, new Map(files)); return sha; };
-  const seed = new Map([['content.json', putBlob(fs.readFileSync(path.join(ROOT, 'content.json')))]]);
+  const seed = new Map([['content.json', putBlob(fs.readFileSync(path.join(ROOT, 'content.json')))], ['anantagram/photos.json', putBlob(Buffer.from('{"months":{}}'))]]);
   let head = crypto.randomBytes(20).toString('hex');
   commits.set(head, { tree: putTree(seed), parents: [], message: 'seed' });
   const repo = {
@@ -46,7 +46,7 @@ function fakeGitHub({ token = 'test-token', branch = 'main' } = {}) {
     if (req.method === 'POST' && p === '/git/blobs') return send(201, { sha: putBlob(Buffer.from(body.content, body.encoding === 'base64' ? 'base64' : 'utf8')) });
     if (req.method === 'POST' && p === '/git/trees') {
       const base = trees.get(body.base_tree); if (!base) return send(422, { message: 'base_tree not found' });
-      const files = new Map(base); for (const t of body.tree) { if (!blobs.has(t.sha)) return send(422, { message: 'blob not found' }); files.set(t.path, t.sha); }
+      const files = new Map(base); for (const t of body.tree) { if (t.sha === null) { files.delete(t.path); continue; } if (!blobs.has(t.sha)) return send(422, { message: 'blob not found' }); files.set(t.path, t.sha); }
       return send(201, { sha: putTree(files) });
     }
     if (req.method === 'POST' && p === '/git/commits') { const c = crypto.randomBytes(20).toString('hex'); commits.set(c, { tree: body.tree, parents: body.parents, message: body.message }); return send(201, { sha: c }); }

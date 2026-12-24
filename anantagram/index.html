@@ -1,0 +1,157 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Anantagram</title>
+<meta name="description" content="Ten pictures a month by Ananta Mulyono.">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Anantagram">
+<meta property="og:description" content="Ten pictures a month.">
+<meta property="og:url" content="https://ananta.work/anantagram/">
+<meta property="og:image" content="https://ananta.work/anantagram/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#000000">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="preload" href="/fonts/geist-pixel-41cc3c73.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/anantagram/photos.json" as="fetch" crossorigin>
+<!-- Ten pictures a month on one sideways timeline. The pictures are listed in photos.json, which /anantagram/upload/ writes. -->
+<style>
+@font-face { font-family: "Geist Pixel"; src: url(/fonts/geist-pixel-41cc3c73.woff2) format("woff2"); font-display: swap; }
+:root { color-scheme: dark; --ink: #f2f2f2; --dim: #8b8b8b; --line: rgba(255, 255, 255, .3); --accent: #7c7cff;
+  --fade: linear-gradient(90deg, transparent, #000 22%, #000 78%, transparent); }
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+html, body { margin: 0; height: 100%; overflow: hidden; background: #000; }
+body { height: 100dvh; display: flex; flex-direction: column; color: var(--ink); font: 16px/24px "Geist Pixel", ui-monospace, Menlo, monospace;
+  padding: env(safe-area-inset-top, 0px) 0 env(safe-area-inset-bottom, 0px); }
+button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; }
+:focus-visible { outline: 1px solid var(--dim); outline-offset: 4px; }
+h1 { flex: none; margin: 8px auto; }
+h1 img { display: block; width: 184px; height: auto; }
+#film { flex: 1; min-height: 0; display: flex; align-items: center; overflow-x: auto; overflow-y: hidden; scroll-snap-type: x mandatory; scrollbar-width: none; outline-offset: -2px; }
+#film::-webkit-scrollbar { display: none; }
+#film.free { scroll-snap-type: none; }
+.shot { flex: none; scroll-snap-align: center; background: #111; }
+.shot.empty { background: none; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .22); }
+.shot img { display: block; width: 100%; height: 100%; object-fit: cover; -webkit-user-drag: none; }
+.pad { flex: none; height: 1px; }
+#rule { flex: none; height: 136px; margin-top: 8px; position: relative; overflow: hidden; touch-action: none; cursor: grab; user-select: none; -webkit-user-select: none;
+  -webkit-mask-image: var(--fade); mask-image: var(--fade); font-size: 24px; line-height: 32px; }
+#rule.drag { cursor: grabbing; }
+.row { position: absolute; left: 50%; top: 0; width: 0; height: 100%; will-change: transform; }
+.row button { position: absolute; width: 64px; margin-left: -32px; height: 44px; color: var(--dim); white-space: nowrap; touch-action: none; }
+.row button.on { color: #fff; }
+.row button:disabled { color: #444; cursor: default; }
+#months button { top: 0; width: 88px; margin-left: -44px; }
+#nums button { top: 64px; }
+.row i { position: absolute; top: 52px; width: 1px; height: 6px; background: var(--line); }
+#needle { position: absolute; left: 50%; top: 43px; width: 1px; height: 22px; background: #fff; }
+#sq { position: absolute; left: 50%; top: 112px; width: 8px; height: 8px; margin-left: -4px; background: var(--accent); }
+#note { position: fixed; inset: auto 16px 50%; text-align: center; color: var(--dim); }
+@media (min-width: 700px) { h1 img { width: 208px; } }
+@media (max-height: 520px) { h1 { position: absolute; left: 16px; top: 0; z-index: 1; } h1 img { width: 120px; } #rule { margin-top: 0; } }
+</style>
+<body>
+<h1><img src="/anantagram/logo.svg" width="184" height="75" alt="Anantagram"></h1>
+<div id="film" tabindex="0" role="region" aria-label="Pictures, scroll sideways"></div>
+<div id="rule"><div class="row" id="months"></div><div class="row" id="nums"></div><div id="needle"></div><div id="sq"></div></div>
+<p id="note" hidden>The pictures didn’t load. Reload to try again.</p>
+<script>
+(async () => {
+  const $ = i => document.getElementById(i), film = $('film'), rule = $('rule');
+  const NAMES = 'Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec'.split(' '), LONG = 'January February March April May June July August September October November December'.split(' ');
+  const FIRST = '2027-01', PER = 10, STEP = 64, MSTEP = 88;
+  const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+
+  let data;
+  try { const r = await fetch('/anantagram/photos.json', { cache: 'no-cache' }); if (!r.ok) throw 0; data = (await r.json()).months || {}; }
+  catch { $('note').hidden = false; rule.hidden = true; return; }
+
+  // every month from the first one to the December of the last year with pictures
+  const filled = Object.keys(data).filter(m => /^\d{4}-\d{2}$/.test(m) && data[m].length).sort();
+  const start = filled[0] && filled[0] < FIRST ? filled[0] : FIRST, y0 = +start.slice(0, 4), y1 = +(filled.at(-1) || FIRST).slice(0, 4);
+  const months = []; for (let y = y0; y <= y1; y++) for (let m = 1; m <= 12; m++) { const id = `${y}-${String(m).padStart(2, '0')}`; if (id >= start) months.push({ id, y, m, first: -1 }); }
+
+  const shots = [];
+  months.forEach((mo, k) => {
+    // nothing yet: show the first month as ten empty frames
+    const list = data[mo.id]?.length ? data[mo.id] : !filled.length && !k ? Array.from({ length: PER }, () => null) : [];
+    list.forEach((p, i) => {
+      const box = document.createElement('div'); box.className = 'shot' + (p ? '' : ' empty');
+      const label = `${LONG[mo.m - 1]} ${mo.y}, ${p ? 'picture' : 'empty frame'} ${i + 1}`;
+      if (p) { const im = document.createElement('img'); im.loading = 'lazy'; im.decoding = 'async'; im.draggable = false; im.alt = label; im.src = '/' + p.src; box.append(im); }
+      if (mo.first < 0) mo.first = shots.length;
+      shots.push({ box, label, r: p && p.w && p.h ? p.w / p.h : 1.5, m: k, n: i + 1 });
+    });
+  });
+  const pa = document.createElement('div'), pb = document.createElement('div'); pa.className = pb.className = 'pad';
+  film.append(pa, ...shots.map(s => s.box), pb);
+
+  // The slide rule: months on top, picture numbers below
+  const X = []; shots.forEach((s, i) => X.push(i ? X[i - 1] + STEP * (s.n === 1 ? 1.5 : 1) : 0));
+  const mb = months.map((mo, k) => { const b = document.createElement('button'); b.textContent = NAMES[mo.m - 1] + (mo.m === 1 && k ? ` ${String(mo.y).slice(2)}` : ''); b.setAttribute('aria-label', `${LONG[mo.m - 1]} ${mo.y}`);
+    b.style.left = k * MSTEP + 'px'; b.disabled = mo.first < 0; b.dataset.go = mo.first; $('months').append(b); return b; });
+  const nb = shots.map((s, i) => { const b = document.createElement('button'), t = document.createElement('i'); b.textContent = s.n; b.setAttribute('aria-label', s.label);
+    b.style.left = t.style.left = X[i] + 'px'; b.dataset.go = i; $('nums').append(t, b); return b; });
+
+  // open on the month in the address (#2027-03), otherwise on the newest one
+  const wanted = () => months.find(m => '#' + m.id === location.hash && m.first >= 0);
+  const open = (wanted() || months.filter(m => m.first >= 0).at(-1)).first;
+
+  let C = [], cur = -1, p = 0, mx = 0, mv = 0, raf = 0, goal = null, gl = 0, sized = false;
+  const lerpAt = (A, v) => { if (A.length < 2) return A[0]; const i = clamp(Math.floor(v), 0, A.length - 2); return A[i] + (A[i + 1] - A[i]) * (v - i); };
+  const find = (A, v) => { if (v <= A[0]) return 0; for (let i = 1; i < A.length; i++) if (v <= A[i]) return i - 1 + (v - A[i - 1]) / (A[i] - A[i - 1]); return A.length - 1; };
+  function size() {
+    const W = film.clientWidth, H = film.clientHeight, small = W < 700, gap = small ? 8 : 24, mw = small ? W - 32 : W * .8, keep = goal ?? (sized ? cur : open); let x = 0;
+    C = shots.map((s, i) => {
+      const w = Math.round(Math.min(mw, H * s.r)), h = Math.round(w / s.r), g = i ? (s.n === 1 ? gap * 6 : gap) : 0;
+      s.box.style.cssText = `width:${w}px;height:${h}px;margin-left:${g}px`; s.w = w; x += g; const c = x + w / 2; x += w; return c;
+    });
+    pa.style.width = (W - shots[0].w) / 2 + 'px'; pb.style.width = (W - shots.at(-1).w) / 2 + 'px';
+    C = C.map(c => c - shots[0].w / 2);            // the scroll position that centres each picture
+    film.scrollLeft = C[keep]; p = find(C, film.scrollLeft); if (!sized) { sized = true; mx = -shots[keep].m * MSTEP; } draw();
+  }
+  function draw() {
+    raf = 0; $('nums').style.transform = `translate3d(${-lerpAt(X, p)}px,0,0)`;
+    const i = Math.round(p); shots.forEach((s, k) => s.box.style.opacity = 1 - .7 * Math.min(1, Math.abs(k - p)));
+    if (i !== cur) {
+      nb[cur]?.classList.remove('on'); nb[i].classList.add('on'); mb.forEach((b, m) => b.classList.toggle('on', m === shots[i].m));
+      for (const k of [i - 1, i + 1, i + 2]) { const im = shots[k]?.box.firstChild; if (im) im.loading = 'eager'; } // the neighbours are ready before you get there
+      cur = i;
+    }
+    const to = -shots[i].m * MSTEP;                // the months spring across when one turns over
+    if (calm) { mx = to; mv = 0; } else { mv = (mv + (to - mx) * .09) * .74; mx += mv; }
+    if (Math.abs(to - mx) > .2 || Math.abs(mv) > .2) ask(); else mx = to;
+    $('months').style.transform = `translate3d(${mx}px,0,0)`;
+  }
+  const ask = () => { raf ||= requestAnimationFrame(draw); };
+  film.addEventListener('scroll', () => { p = find(C, film.scrollLeft); ask(); }, { passive: true });
+  function go(i) {
+    i = clamp(i, 0, shots.length - 1); goal = i; cancelAnimationFrame(gl); film.classList.add('free');
+    const end = () => { film.scrollLeft = C[i]; film.classList.remove('free'); goal = null; };
+    if (calm) return end();
+    let at = film.scrollLeft; const f = () => { const d = C[i] - at; at += d * .16; if (Math.abs(d) < .6) end(); else { film.scrollLeft = at; gl = requestAnimationFrame(f); } }; f();
+  }
+  const stop = () => { if (goal !== null) { cancelAnimationFrame(gl); goal = null; film.classList.remove('free'); } };
+  film.addEventListener('pointerdown', stop);
+  film.addEventListener('click', e => { const i = shots.findIndex(s => s.box.contains(e.target)); if (i >= 0 && i !== cur) go(i); });
+  let wait = 0;
+  addEventListener('wheel', e => { if (e.ctrlKey) return; if (Math.abs(e.deltaX) > Math.abs(e.deltaY)) return stop(); e.preventDefault(); const t = Date.now(); if (t < wait || Math.abs(e.deltaY) < 4) return; wait = t + 170; go((goal ?? cur) + Math.sign(e.deltaY)); }, { passive: false });
+  addEventListener('keydown', e => { if (e.metaKey || e.ctrlKey || e.altKey) return; const k = { ArrowRight: 1, ArrowLeft: -1 }[e.key]; if (k) { e.preventDefault(); go((goal ?? cur) + k); } });
+  addEventListener('hashchange', () => { const m = wanted(); if (m) go(m.first); });
+
+  // Drag the rule to scrub; let go and it carries on to a picture
+  let d = null;
+  rule.addEventListener('pointerdown', e => { stop(); d = { x: e.clientX, x0: e.clientX, at: lerpAt(X, p), v: 0, t: e.timeStamp, hit: e.target.closest('button') }; rule.setPointerCapture(e.pointerId); film.classList.add('free'); rule.classList.add('drag'); });
+  rule.addEventListener('pointermove', e => { if (!d) return; const dt = Math.max(1, e.timeStamp - d.t); d.v = .6 * d.v + .4 * (e.clientX - d.x) / dt; d.x = e.clientX; d.t = e.timeStamp; if (Math.abs(d.x - d.x0) > 4) d.moved = true; if (d.moved) film.scrollLeft = lerpAt(C, find(X, d.at - (d.x - d.x0))); });
+  const up = e => { if (!d) return; const q = d; d = null; rule.classList.remove('drag'); film.classList.remove('free');
+    if (!q.moved) { if (q.hit && !q.hit.disabled && e.type === 'pointerup') go(+q.hit.dataset.go); return; }
+    go(Math.round(find(X, q.at - (q.x - q.x0) - (e.timeStamp - q.t > 80 ? 0 : q.v) * 180))); };
+  rule.addEventListener('pointerup', up); rule.addEventListener('pointercancel', up);
+  rule.addEventListener('click', e => { const b = e.target.closest('button'); if (b && e.detail === 0) go(+b.dataset.go); }); // keyboard
+  new ResizeObserver(size).observe(film);
+})();
+</script>
