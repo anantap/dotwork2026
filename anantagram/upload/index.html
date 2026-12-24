@@ -39,6 +39,9 @@ p { margin: 0 0 16px; color: var(--dim); max-width: 60ch; }
 #grid .sel { outline: 2px solid var(--accent); outline-offset: 0; }
 .tools { display: flex; flex-wrap: wrap; gap: 0 24px; min-height: 48px; align-items: center; margin-bottom: 8px; font-family: var(--pixel); }
 .tools button { min-height: 48px; }
+#dayl { display: flex; align-items: center; gap: 8px; min-height: 48px; }
+#day { height: 40px; padding: 0 20px 0 0; border: 0; border-bottom: 1px solid var(--line); font: 16px/24px var(--pixel); appearance: none; -webkit-appearance: none;
+  background: #000 linear-gradient(var(--accent), var(--accent)) no-repeat right 2px center / 6px 6px; }
 #hint { margin: 0; font-family: "Geist", Arial, sans-serif; }
 .bar { position: fixed; inset: auto 0 0; background: #000; border-top: 1px solid var(--line); padding: 12px 16px max(12px, env(safe-area-inset-bottom, 0px)); }
 .bar > div { max-width: 928px; margin: 0 auto; display: flex; justify-content: space-between; align-items: center; gap: 16px; }
@@ -57,7 +60,7 @@ p { margin: 0 0 16px; color: var(--dim); max-width: 60ch; }
   </form>
   <section id="edit" hidden>
     <div class="top"><select id="month" aria-label="Month"></select><span id="count"></span></div>
-    <div class="tools"><p id="hint"></p><button id="left" type="button">Earlier</button><button id="right" type="button">Later</button><button id="del" type="button">Remove</button></div>
+    <div class="tools"><p id="hint"></p><label id="dayl">Day <select id="day" aria-label="Day it was taken"></select></label><button id="left" type="button">Earlier</button><button id="right" type="button">Later</button><button id="del" type="button">Remove</button></div>
     <div id="grid"></div>
   </section>
 </main>
@@ -65,7 +68,7 @@ p { margin: 0 0 16px; color: var(--dim); max-width: 60ch; }
 <input id="pick" type="file" accept="image/*" multiple hidden>
 <script>
 (() => {
-  const $ = id => document.getElementById(id), MAX = 10, FIRST = 2027;
+  const $ = id => document.getElementById(id), MAX = 10, FIRST = '2026-12';
   const LONG = 'January February March April May June July August September October November December'.split(' ');
   const api = async (path, opts = {}) => {
     let r; try { r = await fetch('/api/' + path, { ...opts, headers: { 'x-admin': '1', ...(opts.body ? { 'content-type': 'application/json' } : {}) }, credentials: 'same-origin' }); }
@@ -73,7 +76,7 @@ p { margin: 0 0 16px; color: var(--dim); max-width: 60ch; }
     let j = {}; try { j = await r.json(); } catch {}
     return { ...j, status: r.status, ok: r.ok, error: r.ok ? '' : j.error || 'Something went wrong. Try again in a moment.' };
   };
-  let months = {}, sha = '', list = [], sel = -1, dirty = false, busy = false, month = '';
+  let months = {}, version = '', list = [], sel = -1, dirty = false, busy = false, month = '';
   const mem = new Map();                           // pictures sent in this visit, shown from memory until the site has them
   const name = id => `${LONG[+id.slice(5) - 1]} ${id.slice(0, 4)}`;
   const say = (t, bad) => { $('status').textContent = t; $('status').className = bad ? 'bad' : ''; };
@@ -83,24 +86,43 @@ p { margin: 0 0 16px; color: var(--dim); max-width: 60ch; }
     $('count').textContent = `${list.length} of ${MAX}`; $('grid').replaceChildren();
     list.forEach((p, i) => {
       const b = document.createElement('button'), im = document.createElement('img'), n = document.createElement('span');
-      b.type = 'button'; b.className = i === sel ? 'sel' : ''; b.setAttribute('aria-pressed', i === sel); b.setAttribute('aria-label', `Picture ${i + 1}`);
-      im.src = p.url || mem.get(p.src) || '/' + p.src; im.alt = ''; n.textContent = i + 1; b.append(im, n);
-      b.onclick = () => { if (busy) return; if (sel < 0) sel = i; else if (sel === i) sel = -1; else { list.splice(i, 0, ...list.splice(sel, 1)); sel = -1; touch(); } draw(); };
+      b.type = 'button'; b.className = i === sel ? 'sel' : ''; b.setAttribute('aria-pressed', i === sel); b.setAttribute('aria-label', `Picture ${i + 1}, ${p.day ? 'day ' + p.day : 'no day'}`);
+      im.src = p.url || mem.get(p.src) || p.src; im.alt = ''; n.textContent = p.day || '–'; b.append(im, n);
+      b.onclick = () => { if (busy) return; if (sel < 0) sel = i; else if (sel === i) sel = -1; else sel = i; draw(); };
       $('grid').append(b);
     });
     for (let i = list.length; i < MAX; i++) { const b = document.createElement('button'); b.type = 'button'; b.className = 'add'; b.textContent = i + 1; b.setAttribute('aria-label', `Add picture ${i + 1}`); b.onclick = () => { if (!busy) $('pick').click(); }; $('grid').append(b); }
-    const on = sel >= 0; for (const id of ['left', 'right', 'del']) $(id).hidden = !on;
-    $('left').disabled = sel === 0; $('right').disabled = sel === list.length - 1;
-    $('hint').hidden = on; $('hint').textContent = list.length ? 'Tap a picture to move or remove it.' : 'Tap a frame to add up to ten pictures.';
+    const on = sel >= 0; for (const id of ['left', 'right', 'del', 'dayl']) $(id).hidden = !on;
+    $('left').disabled = !swaps(sel - 1); $('right').disabled = !swaps(sel + 1); if (on) $('day').value = list[sel].day || '';
+    $('hint').hidden = on; $('hint').textContent = list.length ? list.some(p => !p.day) ? 'Tap a picture to set its day. – means it has none.' : 'Tap a picture to change its day or remove it.' : 'Tap a frame to add up to ten pictures.';
     $('save').disabled = busy || !dirty; $('month').disabled = busy;
   }
+  // The scale is a timeline, so pictures with a day stay in order. Same day, or no day: move them as you like.
+  const swaps = j => sel >= 0 && list[j] && (!list[j].day || !list[sel].day || list[j].day === list[sel].day);
+  function order() { const at = list.flatMap((p, i) => p.day ? [i] : []), s = at.map(i => list[i]).sort((a, b) => a.day - b.day || (a.time || 0) - (b.time || 0)); at.forEach((i, k) => { list[i] = s[k]; }); }
   const touch = () => { dirty = true; say('Not published yet'); };
-  function show(id) { month = $('month').value = id; list = (months[id] || []).map(p => ({ ...p })); sel = -1; dirty = false; say(''); draw(); }
+  function show(id) { month = $('month').value = id; const n = new Date(+id.slice(0, 4), +id.slice(5), 0).getDate(); $('day').replaceChildren(new Option('–', ''), ...Array.from({ length: n }, (_, i) => new Option(i + 1, i + 1))); list = (months[id] || []).map(p => ({ ...p })); sel = -1; dirty = false; say(''); draw(); }
   $('month').onchange = e => { if (dirty && !confirm(`Leave ${name(month)} without publishing?`)) { e.target.value = month; return; } show(e.target.value); };
   const move = by => { const [p] = list.splice(sel, 1); sel += by; list.splice(sel, 0, p); touch(); draw(); };
   $('left').onclick = () => move(-1); $('right').onclick = () => move(1);
+  $('day').onchange = () => { const p = list[sel]; p.day = +$('day').value || null; p.time = 0; order(); sel = list.indexOf(p); touch(); draw(); };
   $('del').onclick = () => { list.splice(sel, 1); sel = -1; touch(); draw(); };
 
+  // When it was taken, from the picture's Exif data: "2027:01:12 09:41:00". Null if it doesn't say.
+  async function taken(file) {
+    try {
+      const v = new DataView(await file.arrayBuffer()), u = new Uint8Array(v.buffer), ok = i => i + 8 < u.length && ((u[i] === 0x4d && u[i + 1] === 0x4d && v.getUint16(i + 2) === 42) || (u[i] === 0x49 && u[i + 1] === 0x49 && v.getUint16(i + 2, true) === 42));
+      let t = -1; // "Exif\0\0" in JPG, HEIC and WebP, an eXIf chunk in PNG; the data itself starts right after
+      for (let i = u.indexOf(0x45); i >= 0 && t < 0; i = u.indexOf(0x45, i + 1)) if (u[i + 1] === 0x78 && u[i + 2] === 0x69 && u[i + 3] === 0x66 && ok(i + 6)) t = i + 6;
+      for (let i = u.indexOf(0x58); i >= 0 && t < 0; i = u.indexOf(0x58, i + 1)) if ((u[i + 1] === 0x49 && u[i + 2] === 0x66 && ok(i + 3)) || (u[i + 1] === 0x49 && u[i + 2] === 0x46 && ok(i + 7))) t = i + (u[i + 2] === 0x66 ? 3 : 7);
+      if (t < 0) return null;
+      const le = u[t] === 0x49, u16 = i => v.getUint16(t + i, le), u32 = i => v.getUint32(t + i, le);
+      const tag = (dir, id) => { for (let n = u16(dir), k = 0; k < n; k++) if (u16(dir + 2 + k * 12) === id) return u32(dir + 10 + k * 12); return 0; };
+      const sub = tag(u32(4), 0x8769), at = sub && (tag(sub, 0x9003) || tag(sub, 0x9004)); if (!at) return null; // taken, else digitised; never "last edited"
+      const m = /^(\d{4}):(\d\d):(\d\d) (\d\d):(\d\d):(\d\d)/.exec(String.fromCharCode(...u.subarray(t + at, t + at + 19)));
+      return m && +m[1] > 1900 ? { month: `${m[1]}-${m[2]}`, day: +m[3], time: +m[4] * 3600 + +m[5] * 60 + +m[6] } : null;
+    } catch { return null; }
+  }
   // Drawing a picture on a canvas makes it smaller and leaves its location and camera details behind
   async function prepare(file) {
     const url = URL.createObjectURL(file), im = new Image(); im.src = url;
@@ -116,10 +138,10 @@ p { margin: 0 0 16px; color: var(--dim); max-width: 60ch; }
   }
   $('pick').onchange = async e => {
     const files = [...e.target.files]; e.target.value = ''; if (!files.length) return;
-    busy = true; sel = -1; draw(); let bad = 0; const room = MAX - list.length, take = files.slice(0, room);
-    for (const [i, f] of take.entries()) { say(`Preparing ${i + 1} of ${take.length}`); try { list.push(await prepare(f)); dirty = true; draw(); } catch { bad++; } }
+    busy = true; sel = -1; draw(); let bad = 0, none = 0, other = 0; const room = MAX - list.length, take = files.slice(0, room);
+    for (const [i, f] of take.entries()) { say(`Preparing ${i + 1} of ${take.length}`); try { const d = await taken(f), p = await prepare(f); if (!d) none++; else if (d.month !== month) other++; else { p.day = d.day; p.time = d.time; } list.push(p); order(); dirty = true; draw(); } catch { bad++; } }
     busy = false; draw();
-    if (bad) say(`${bad} couldn’t be read. Export ${bad > 1 ? 'them' : 'it'} as JPG first.`, true); else if (files.length > room) say(`Only the first ${room} fit.`); else say('Not published yet');
+    if (bad) say(`${bad} couldn’t be read. Export ${bad > 1 ? 'them' : 'it'} as JPG first.`, true); else if (files.length > room) say(`Only the first ${room} fit.`); else if (other) say(`${other} ${other > 1 ? 'were' : 'was'} taken in another month. Set the day yourself, or leave it at –.`); else if (none) say(`${none} ${none > 1 ? 'have' : 'has'} no date. Set the day yourself, or leave it at –.`); else say('Not published yet');
   };
 
   const b64 = blob => new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(r.result.split(',')[1]); r.onerror = no; r.readAsDataURL(blob); });
@@ -129,32 +151,32 @@ p { margin: 0 0 16px; color: var(--dim); max-width: 60ch; }
     const fresh = list.filter(p => !p.src);
     for (const [i, p] of fresh.entries()) {
       say(`Uploading ${i + 1} of ${fresh.length}`);
-      const r = await api('image', { method: 'POST', body: JSON.stringify({ name: `gram-${month}`, data: await b64(p.blob) }) });
+      const r = await api('gram/', { method: 'POST', body: JSON.stringify({ month, data: await b64(p.blob) }) });
       if (!r.ok) return stop(r);
-      p.src = r.path; p.sha = r.sha; mem.set(p.src, p.url);          // a retry carries on from here
+      p.src = r.src; mem.set(p.src, p.url);          // a retry carries on from here
     }
     say('Publishing');
-    const r = await api('gram', { method: 'POST', body: JSON.stringify({ month, baseSha: sha, photos: list.map(({ src, w, h, sha }) => ({ src, w, h, sha })) }) });
+    const r = await api('gram/', { method: 'POST', body: JSON.stringify({ month, version, photos: list.map(({ src, w, h, day }) => ({ src, w, h, day: day || null })) }) });
     if (!r.ok) return stop(r);
-    months = r.months; sha = r.sha; busy = false; show(month);
-    say('Published. Live in about a minute: '); const a = document.createElement('a'); a.href = `/anantagram/#${month}`; a.textContent = `see ${LONG[+month.slice(5) - 1]}`; $('status').append(a);
+    months = r.months; version = r.version; busy = false; show(month);
+    say('Published: '); const a = document.createElement('a'); a.href = `/anantagram/#${month}`; a.textContent = `see ${LONG[+month.slice(5) - 1]}`; $('status').append(a);
   };
 
   async function load() {
-    const r = await api('gram'); $('wait').hidden = true;
+    const r = await api('gram/?edit'); $('wait').hidden = true;
     if (r.status === 401) { $('login').hidden = false; return; }
     if (!r.ok) { $('wait').hidden = false; $('wait').textContent = r.error; return; }
     $('login').hidden = true; $('edit').hidden = $('bar').hidden = false;
-    if (dirty) { sha = r.sha; months = r.months; say('Logged in again. Press Publish.'); draw(); return; }
-    months = r.months; sha = r.sha;
-    const now = new Date(), y = Math.max(FIRST, now.getFullYear()), ids = [];
-    for (let k = FIRST; k <= y; k++) for (let m = 1; m <= 12; m++) ids.push(`${k}-${String(m).padStart(2, '0')}`);
+    if (dirty) { version = r.version; months = r.months; say('Logged in again. Press Publish.'); draw(); return; }
+    months = r.months; version = r.version;
+    const now = new Date(), y = Math.max(2027, now.getFullYear()), ids = [];
+    for (let k = +FIRST.slice(0, 4); k <= y; k++) for (let m = 1; m <= 12; m++) { const id = `${k}-${String(m).padStart(2, '0')}`; if (id >= FIRST) ids.push(id); }
     $('month').replaceChildren(...ids.map(id => new Option(name(id), id)));
     const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
     show(ids.includes(today) ? today : ids[0]);
   }
   $('login').onsubmit = async e => {
-    e.preventDefault(); const r = await api('login', { method: 'POST', body: JSON.stringify({ password: $('pw').value }) });
+    e.preventDefault(); const r = await api('login/', { method: 'POST', body: JSON.stringify({ password: $('pw').value }) });
     $('err').hidden = r.ok; $('err').textContent = r.error; if (r.ok) { $('pw').value = ''; load(); }
   };
   load();

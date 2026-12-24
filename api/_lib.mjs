@@ -30,9 +30,10 @@ export function send(res, status, data, headers = {}) {
 }
 
 // The admin isn't usable until both settings exist; say so plainly
-export function ready(res) {
+export function ready(res, { github = true } = {}) {
   const c = config();
-  if (!c.password || !c.token) {
+  if (!github && !c.password) { send(res, 503, { error: 'There’s no password yet. In Vercel, open Settings → Environment Variables, add ADMIN_PASSWORD, then redeploy.' }); return null; }
+  if (github && (!c.password || !c.token)) {
     send(res, 503, { error: 'The admin isn’t set up yet. In Vercel, open Settings → Environment Variables, add ADMIN_PASSWORD and GITHUB_TOKEN, then redeploy.' });
     return null;
   }

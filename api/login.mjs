@@ -7,7 +7,7 @@ const WINDOW = 15 * 60 * 1000, MAX = 10;
 export default async function handler(req, res) {
   if (req.method === 'DELETE') return send(res, 200, { ok: true }, { 'set-cookie': clearCookie });
   if (req.method !== 'POST') return send(res, 405, { error: 'Use POST.' });
-  const c = ready(res); if (!c) return;
+  const c = ready(res, { github: false }); if (!c) return; // /anantagram/upload/ works without the GitHub token
   if (!fromAdmin(req)) return send(res, 403, { error: 'Not allowed.' });
   const ip = String(req.headers['x-forwarded-for'] || req.socket?.remoteAddress || '').split(',')[0].trim();
   const now = Date.now(), recent = (attempts.get(ip) || []).filter(t => now - t < WINDOW);

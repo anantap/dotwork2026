@@ -16,8 +16,8 @@
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <link rel="preload" href="/fonts/geist-pixel-41cc3c73.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="preload" href="/anantagram/photos.json" as="fetch" crossorigin>
-<!-- Ten pictures a month on one sideways timeline. The pictures are listed in photos.json, which /anantagram/upload/ writes. -->
+<link rel="preload" href="/api/gram/" as="fetch" crossorigin>
+<!-- Ten pictures a month on one sideways timeline. The pictures come from api/gram.mjs, which /anantagram/upload/ fills. -->
 <style>
 @font-face { font-family: "Geist Pixel"; src: url(/fonts/geist-pixel-41cc3c73.woff2) format("woff2"); font-display: swap; }
 :root { color-scheme: dark; --ink: #f2f2f2; --dim: #8b8b8b; --line: rgba(255, 255, 255, .3); --accent: #7c7cff;
@@ -63,39 +63,40 @@ h1 img { display: block; width: min(300px, 78vw, 38svh); height: auto; } /* land
 (async () => {
   const $ = i => document.getElementById(i), film = $('film'), rule = $('rule');
   const NAMES = 'Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec'.split(' '), LONG = 'January February March April May June July August September October November December'.split(' ');
-  const FIRST = '2027-01', PER = 10, STEP = 64, MSTEP = 88;
+  const FIRST = '2026-12', PER = 10, STEP = 64, MSTEP = 88;
   const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
   let data;
-  try { const r = await fetch('/anantagram/photos.json', { cache: 'no-cache' }); if (!r.ok) throw 0; data = (await r.json()).months || {}; }
+  try { const r = await fetch('/api/gram/'); if (!r.ok) throw 0; data = (await r.json()).months || {}; }
   catch { $('note').hidden = false; rule.hidden = true; return; }
 
   // every month from the first one to the December of the last year with pictures
   const filled = Object.keys(data).filter(m => /^\d{4}-\d{2}$/.test(m) && data[m].length).sort();
-  const start = filled[0] && filled[0] < FIRST ? filled[0] : FIRST, y0 = +start.slice(0, 4), y1 = +(filled.at(-1) || FIRST).slice(0, 4);
+  const start = filled[0] && filled[0] < FIRST ? filled[0] : FIRST, y0 = +start.slice(0, 4), y1 = Math.max(2027, +(filled.at(-1) || FIRST).slice(0, 4));
   const months = []; for (let y = y0; y <= y1; y++) for (let m = 1; m <= 12; m++) { const id = `${y}-${String(m).padStart(2, '0')}`; if (id >= start) months.push({ id, y, m, first: -1 }); }
 
   const shots = [];
   months.forEach((mo, k) => {
     // nothing yet: show the first month as ten empty frames
     const list = data[mo.id]?.length ? data[mo.id] : !filled.length && !k ? Array.from({ length: PER }, () => null) : [];
+    const dated = list.some(p => p?.day);           // the scale shows the day each picture was taken; without any days, 1, 2, 3
     list.forEach((p, i) => {
       const box = document.createElement('div'); box.className = 'shot' + (p ? '' : ' empty');
-      const label = `${LONG[mo.m - 1]} ${mo.y}, ${p ? 'picture' : 'empty frame'} ${i + 1}`;
-      if (p) { const im = document.createElement('img'); im.loading = 'lazy'; im.decoding = 'async'; im.draggable = false; im.alt = label; im.src = '/' + p.src; box.append(im); }
+      const label = p?.day ? `${LONG[mo.m - 1]} ${p.day}, ${mo.y}, picture ${i + 1}` : `${LONG[mo.m - 1]} ${mo.y}, ${p ? 'picture' : 'empty frame'} ${i + 1}`;
+      if (p) { const im = document.createElement('img'); im.loading = 'lazy'; im.decoding = 'async'; im.draggable = false; im.alt = label; im.src = p.src; box.append(im); }
       if (mo.first < 0) mo.first = shots.length;
-      shots.push({ box, label, r: p && p.w && p.h ? p.w / p.h : 1.5, m: k, n: i + 1 });
+      shots.push({ box, label, r: p && p.w && p.h ? p.w / p.h : 1.5, m: k, n: i + 1, day: dated ? p.day || '–' : i + 1 });
     });
   });
   const pa = document.createElement('div'), pb = document.createElement('div'); pa.className = pb.className = 'pad';
   film.append(pa, ...shots.map(s => s.box), pb);
 
-  // The slide rule: months on top, picture numbers below
+  // The slide rule: months on top, days below
   const X = []; shots.forEach((s, i) => X.push(i ? X[i - 1] + STEP * (s.n === 1 ? 1.5 : 1) : 0));
-  const mb = months.map((mo, k) => { const b = document.createElement('button'); b.textContent = NAMES[mo.m - 1] + (mo.m === 1 && k ? ` ${String(mo.y).slice(2)}` : ''); b.setAttribute('aria-label', `${LONG[mo.m - 1]} ${mo.y}`);
+  const mb = months.map((mo, k) => { const b = document.createElement('button'); b.textContent = NAMES[mo.m - 1]; b.setAttribute('aria-label', `${LONG[mo.m - 1]} ${mo.y}`);
     b.style.left = k * MSTEP + 'px'; b.disabled = mo.first < 0; b.dataset.go = mo.first; $('months').append(b); return b; });
-  const nb = shots.map((s, i) => { const b = document.createElement('button'), t = document.createElement('i'); b.textContent = s.n; b.setAttribute('aria-label', s.label);
+  const nb = shots.map((s, i) => { const b = document.createElement('button'), t = document.createElement('i'); b.textContent = s.day; b.setAttribute('aria-label', s.label);
     b.style.left = t.style.left = X[i] + 'px'; b.dataset.go = i; $('nums').append(t, b);
     if (i) for (const k of [1, 2]) { const h = document.createElement('i'); h.className = 'third'; h.style.left = Math.round(X[i - 1] + (X[i] - X[i - 1]) * k / 3) + 'px'; $('nums').append(h); } // third stops
     return b; });
@@ -131,7 +132,11 @@ h1 img { display: block; width: min(300px, 78vw, 38svh); height: auto; } /* land
     $('months').style.transform = `translate3d(${mx}px,0,0)`;
   }
   const ask = () => { raf ||= requestAnimationFrame(draw); };
-  film.addEventListener('scroll', () => { p = find(C, film.scrollLeft); ask(); }, { passive: true });
+  // once you move, the address follows the month you're in, so sharing the page shares that month
+  let moved = false, told = location.hash, late = 0;
+  const tell = () => { const h = '#' + months[shots[cur].m].id; if (moved && filled.length && h !== told) { told = h; history.replaceState(null, '', h); } };
+  for (const e of ['pointerdown', 'keydown', 'wheel']) addEventListener(e, () => { moved = true; }, { passive: true, capture: true });
+  film.addEventListener('scroll', () => { p = find(C, film.scrollLeft); ask(); clearTimeout(late); late = setTimeout(tell, 250); }, { passive: true });
   function go(i) {
     i = clamp(i, 0, shots.length - 1); goal = i; cancelAnimationFrame(gl); film.classList.add('free');
     const end = () => { film.scrollLeft = C[i]; film.classList.remove('free'); goal = null; };
@@ -144,7 +149,7 @@ h1 img { display: block; width: min(300px, 78vw, 38svh); height: auto; } /* land
   let wait = 0;
   addEventListener('wheel', e => { if (e.ctrlKey) return; if (Math.abs(e.deltaX) > Math.abs(e.deltaY)) return stop(); e.preventDefault(); const t = Date.now(); if (t < wait || Math.abs(e.deltaY) < 4) return; wait = t + 170; go((goal ?? cur) + Math.sign(e.deltaY)); }, { passive: false });
   addEventListener('keydown', e => { if (e.metaKey || e.ctrlKey || e.altKey) return; const k = { ArrowRight: 1, ArrowLeft: -1 }[e.key]; if (k) { e.preventDefault(); go((goal ?? cur) + k); } });
-  addEventListener('hashchange', () => { const m = wanted(); if (m) go(m.first); });
+  addEventListener('hashchange', () => { told = location.hash; const m = wanted(); if (m) go(m.first); });
 
   // Drag the rule to scrub; let go and it carries on to a picture
   let d = null;

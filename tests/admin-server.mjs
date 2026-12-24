@@ -16,7 +16,7 @@ function fakeGitHub({ token = 'test-token', branch = 'main' } = {}) {
   const blobSha = buf => crypto.createHash('sha1').update(`blob ${buf.length}\0`).update(buf).digest('hex');
   const putBlob = buf => { const sha = blobSha(buf); blobs.set(sha, buf); return sha; };
   const putTree = files => { const sha = crypto.createHash('sha1').update(JSON.stringify([...files].sort())).digest('hex'); trees.set(sha, new Map(files)); return sha; };
-  const seed = new Map([['content.json', putBlob(fs.readFileSync(path.join(ROOT, 'content.json')))], ['anantagram/photos.json', putBlob(Buffer.from('{"months":{}}'))]]);
+  const seed = new Map([['content.json', putBlob(fs.readFileSync(path.join(ROOT, 'content.json')))]]);
   let head = crypto.randomBytes(20).toString('hex');
   commits.set(head, { tree: putTree(seed), parents: [], message: 'seed' });
   const repo = {
@@ -46,7 +46,7 @@ function fakeGitHub({ token = 'test-token', branch = 'main' } = {}) {
     if (req.method === 'POST' && p === '/git/blobs') return send(201, { sha: putBlob(Buffer.from(body.content, body.encoding === 'base64' ? 'base64' : 'utf8')) });
     if (req.method === 'POST' && p === '/git/trees') {
       const base = trees.get(body.base_tree); if (!base) return send(422, { message: 'base_tree not found' });
-      const files = new Map(base); for (const t of body.tree) { if (t.sha === null) { files.delete(t.path); continue; } if (!blobs.has(t.sha)) return send(422, { message: 'blob not found' }); files.set(t.path, t.sha); }
+      const files = new Map(base); for (const t of body.tree) { if (!blobs.has(t.sha)) return send(422, { message: 'blob not found' }); files.set(t.path, t.sha); }
       return send(201, { sha: putTree(files) });
     }
     if (req.method === 'POST' && p === '/git/commits') { const c = crypto.randomBytes(20).toString('hex'); commits.set(c, { tree: body.tree, parents: body.parents, message: body.message }); return send(201, { sha: c }); }
@@ -84,13 +84,33 @@ function site() {
   });
 }
 
+// ---------- a stand-in for Vercel Blob: put, list, delete, and the public file addresses ----------
+function fakeBlob(port) {
+  const files = new Map(), base = `http://127.0.0.1:${port}`; // pathname → { body, type, at }
+  const server = http.createServer(async (req, res) => {
+    const u = new URL(req.url, base), json = (s, d) => { res.writeHead(s, { 'content-type': 'application/json' }); res.end(JSON.stringify(d)); };
+    if (u.pathname.startsWith('/public/')) { const f = files.get(decodeURIComponent(u.pathname.slice(8))); if (!f) { res.writeHead(404); return res.end(); } res.writeHead(200, { 'content-type': f.type }); return res.end(f.body); }
+    if (!/^Bearer vercel_blob_rw_/.test(req.headers.authorization || '')) return json(403, { error: { code: 'forbidden' } });
+    const chunks = []; for await (const c of req) chunks.push(c); const body = Buffer.concat(chunks), of = p => ({ url: `${base}/public/${p}`, downloadUrl: `${base}/public/${p}?download=1`, pathname: p });
+    if (req.method === 'PUT') {
+      let p = u.searchParams.get('pathname'); if (req.headers['x-add-random-suffix'] === '1') p = p.replace(/(\.[a-z]+)$/, `-${crypto.randomBytes(12).toString('hex')}$1`);
+      const type = req.headers['x-content-type']; files.set(p, { body, type, at: new Date() }); return json(200, { ...of(p), contentType: type, contentDisposition: 'inline', etag: 'x' });
+    }
+    if (req.method === 'POST' && u.pathname === '/delete') { for (const x of JSON.parse(body).urls) files.delete(new URL(x).pathname.slice(8)); return json(200, {}); }
+    if (req.method === 'GET') return json(200, { hasMore: false, blobs: [...files].filter(([p]) => p.startsWith(u.searchParams.get('prefix') || '')).map(([p, f]) => ({ ...of(p), size: f.body.length, uploadedAt: f.at, etag: 'x' })) });
+    json(404, {});
+  });
+  return { server, files };
+}
+
 export async function start({ sitePort = 3300, githubPort = 3301, password = 'test' } = {}) {
-  const gh = fakeGitHub();
-  Object.assign(process.env, { ADMIN_PASSWORD: password, GITHUB_TOKEN: 'test-token', GITHUB_REPO: 'anantap/dotwork2026', GITHUB_BRANCH: 'main', GITHUB_API: `http://127.0.0.1:${githubPort}` });
+  const gh = fakeGitHub(); const blob = fakeBlob(githubPort + 1);
+  Object.assign(process.env, { ADMIN_PASSWORD: password, GITHUB_TOKEN: 'test-token', GITHUB_REPO: 'anantap/dotwork2026', GITHUB_BRANCH: 'main', GITHUB_API: `http://127.0.0.1:${githubPort}`, BLOB_READ_WRITE_TOKEN: 'vercel_blob_rw_test_secret', VERCEL_BLOB_API_URL: `http://127.0.0.1:${githubPort + 1}` });
   const s = site();
   await new Promise(ok => gh.server.listen(githubPort, '127.0.0.1', ok));
+  await new Promise(ok => blob.server.listen(githubPort + 1, '127.0.0.1', ok));
   await new Promise(ok => s.listen(sitePort, '127.0.0.1', ok));
-  return { repo: gh.repo, close: () => { gh.server.close(); s.close(); } };
+  return { repo: gh.repo, blobs: blob.files, close: () => { gh.server.close(); blob.server.close(); s.close(); } };
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1]).href) {
