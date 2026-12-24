@@ -19,6 +19,7 @@ const must = (cond, msg) => { if (!cond) { console.error(msg); process.exit(1); 
 // the current font files (scripts/build-fonts.py)
 const fonts = JSON.parse(fs.readFileSync('fonts/fonts.json', 'utf8'));
 html = html.replace(/fonts\/geist-pixel-[0-9a-f]{8}\.woff2/g, fonts.pixel).replace(/fonts\/geist-[0-9a-f]{8}\.woff2/g, fonts.sans);
+for (const f of ['anantagram/index.html', 'anantagram/upload/index.html']) fs.writeFileSync(f, fs.readFileSync(f, 'utf8').replace(/fonts\/geist-pixel-[0-9a-f]{8}\.woff2/g, fonts.pixel).replace(/fonts\/geist-[0-9a-f]{8}\.woff2/g, fonts.sans));
 // three.js from the site, fetched early
 must(html.includes('https://cdn.jsdelivr.net/npm/three@0.147.0/build/three.min.js'), 'three.js script tag not found');
 html = html.replace('<script src="https://cdn.jsdelivr.net/npm/three@0.147.0/build/three.min.js"></script>', `<script src="${three}"></script>`)
@@ -35,7 +36,7 @@ fs.writeFileSync('index.html', html);
 console.log(`index.html ${(before / 1024).toFixed(0)} KB -> ${(html.length / 1024).toFixed(0)} KB`);
 
 // a page per project and per shared topic
-const reserved = new Set(['admin', 'api', 'img', 'js', 'fonts', 'photos', 'tests', 'scripts', 'node_modules', 'incoming', 'garden']);
+const reserved = new Set(['admin', 'api', 'img', 'js', 'fonts', 'photos', 'tests', 'scripts', 'node_modules', 'incoming', 'garden', 'anantagram']);
 const pages = new Map();
 const ogOf = p => p && p.images && p.images[0] && manifest[p.images[0]] ? `${SITE}/img/og/${slugOf(p.title)}-${manifest[p.images[0]]}.jpg` : `${SITE}/og.jpg`;
 const short = (t, n = 180) => { t = (t || '').replace(/\s+/g, ' ').trim(); return t.length > n ? t.slice(0, n - 1).replace(/\s+\S*$/, '') + '…' : t; };

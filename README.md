@@ -52,6 +52,14 @@ A project looks like this:
 
 You never need to edit the page for content.
 
+### Anantagram
+
+`/anantagram/` shows ten pictures a month on one sideways timeline; `#2027-03` in the address opens that month.
+Fill it at **`/anantagram/upload/`** (not linked anywhere; same password as the admin): pick a month, add up to ten
+pictures, put them in order, *Publish*. Pictures are resized in the browser, which also strips their location, and each
+publish is one commit: `img/gram-*.jpg` plus the list in `anantagram/photos.json`. The repository is public, so a picture
+you remove later leaves the site but stays in the git history. `scripts/anantagram-logo.py` grows the logo.
+
 ## Build
 
 ```bash
