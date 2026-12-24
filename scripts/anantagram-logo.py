@@ -3,7 +3,7 @@
     pip install numpy scipy shapely && python3 scripts/anantagram-logo.py
 
 The letters are the seed. Veins grow out of them until they fill the space around the word (space colonisation),
-so letters and branches end up equally thin. "*" is the middle A, an upside-down pentagram.
+so letters and branches end up equally thin. "*" is the middle A, an upright pentagram.
 Another seed gives another logo; lw, gap and vein set the thickness and how dense it gets.
 """
 import math, random, warnings
@@ -44,11 +44,34 @@ def ribbon(pts,ws):
         L.append((p[0]+nx*h,p[1]+ny*h));R.append((p[0]-nx*h,p[1]-ny*h))
     return Polygon(L+R[::-1]).buffer(0)
 
-def logo(text,seed=1,lw=5.2,gap=8.5,vein=1.5,kern=-3,wob=2.6,star_r=54,star_w=1.25):
+def bolt(r, pts, amp, lo, hi):
+    """The same line as lightning: straight runs of lo to hi units that snap from side to side.
+    Returns the corners, and where each of the given points ended up."""
+    at = [0]
+    for a, b in zip(pts, pts[1:]): at.append(at[-1] + math.dist(a, b))
+    end, knots, d, side = at[-1], [(0, pts[0])], 0, r.choice((-1, 1))
+    def on(t):
+        i = max(0, min(len(pts) - 2, next((k for k, v in enumerate(at) if v >= t), len(at) - 1) - 1)); u = (t - at[i]) / ((at[i + 1] - at[i]) or 1)
+        return [pts[i][k] + (pts[i + 1][k] - pts[i][k]) * u for k in (0, 1)]
+    while True:
+        d += r.uniform(lo, hi) * (.55 if r.random() < .3 else 1)
+        if d > end - lo * .6: break
+        p, a, b = on(d), on(max(0, d - 4)), on(min(end, d + 4)); l = math.dist(a, b) or 1; o = side * amp * r.uniform(.5, 1.35)
+        knots.append((d, (p[0] - (b[1] - a[1]) / l * o, p[1] + (b[0] - a[0]) / l * o)))
+        if r.random() < .88: side = -side
+    knots.append((end, pts[-1])); out = []; k = 0
+    for t in at:
+        while k < len(knots) - 2 and knots[k + 1][0] < t: k += 1
+        (t0, a), (t1, b) = knots[k], knots[k + 1]; u = (t - t0) / ((t1 - t0) or 1); out.append((a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u))
+    return knots, out
+def strike(knots, w):
+    """A bolt with sharp corners, w(0..1) wide along its length."""
+    end = knots[-1][0] or 1; return ribbon([p for _, p in knots], [w(d / end) for d, _ in knots])
+def logo(text,seed=1,lw=5.2,gap=8.5,vein=1.5,kern=-3,wob=2.6,star_r=54,star_w=1.25,zig=4.6,vzig=3,szig=2.6):
     r=random.Random(seed);sk=[];x=0
     star=None
     for ch in text:
-        if ch=='*':                               # an A as an upside-down pentagram
+        if ch=='*':                               # an A as an upright pentagram
             R=star_r;star=x+R*.95+2;x+=R*1.9+4+kern;continue
         w,ss=G[ch]
         for ps,wd,pk,_ in ss:sk.append(([(a+x,b) for a,b in ps],wd))
@@ -61,16 +84,18 @@ def logo(text,seed=1,lw=5.2,gap=8.5,vein=1.5,kern=-3,wob=2.6,star_r=54,star_w=1.
         c=[f(*p) for p in bez(ps,60)];L=[c[0]]
         for p in c[1:]:
             if math.dist(p,L[-1])>=5.5:L.append(p)
-        n=len(L);q=[(a+r.uniform(-wob,wob),b+r.uniform(-1.5,1.5)) for a,b in L]
-        k=lw*(.72+.28*min(1,wd/16))
-        ws=[k*(.35+.65*math.sin(math.pi*min(1,max(0,i/(n-1))))**.5)*r.uniform(.75,1.25) for i in range(n)];ws[0]=ws[-1]=0
-        ribs.append(ribbon(q,ws))
+        k=lw*(.8+.3*min(1,wd/16));kn,q=bolt(r,L,zig,8,17)
+        ribs.append(strike(kn,lambda t:k*(.12 if t in(0,1) else r.uniform(.7,1.3))))
         for p in q:P.append(p);par.append(-1)
     if star:
-        cy=f(star,52)[1];pt=[(star+star_r*math.cos(math.pi/2+k*2*math.pi/5),cy+star_r*1.12*math.sin(math.pi/2+k*2*math.pi/5)) for k in range(5)]
+        cy=f(star,58)[1];pt=[(star+star_r*math.cos(-math.pi/2+k*2*math.pi/5),cy+star_r*1.12*math.sin(-math.pi/2+k*2*math.pi/5)) for k in range(5)]
         for k in range(5):
-            a,b=pt[k],pt[(k+2)%5];n=16;L=[(a[0]+(b[0]-a[0])*i/n+(r.uniform(-.7,.7) if 0<i<n else 0),a[1]+(b[1]-a[1])*i/n+(r.uniform(-.7,.7) if 0<i<n else 0)) for i in range(n+1)]
-            ribs.append(ribbon(L,[lw*star_w*(r.uniform(.85,1.15) if 0<i<n else .25) for i in range(n+1)]))
+            a,b=pt[k],pt[(k+2)%5];n=24;kn,q=bolt(r,[(a[0]+(b[0]-a[0])*i/n,a[1]+(b[1]-a[1])*i/n) for i in range(n+1)],szig,8,15)
+            ribs.append(strike(kn,lambda t:lw*star_w*(.35 if t in(0,1) else r.uniform(.75,1.25))))
+            for d,p in kn[1:-1]:                   # sparks off its corners
+                if math.hypot(p[0]-star,p[1]-cy)>star_r*.55 and r.random()<.4:
+                    h=math.atan2(p[1]-cy,p[0]-star)+r.uniform(-.6,.6);l=r.uniform(6,13);e=(p[0]+math.cos(h)*l,p[1]+math.sin(h)*l)
+                    ribs.append(ribbon([p,((p[0]+e[0])/2+r.uniform(-2,2),(p[1]+e[1])/2+r.uniform(-2,2)),e],[lw*.7,lw*.45,0]))
         for a in pt:P.append(a);par.append(-1)     # veins only leave from its five points
     # food for the veins, mirrored so the outline is symmetrical
     A=[]
@@ -110,14 +135,14 @@ def logo(text,seed=1,lw=5.2,gap=8.5,vein=1.5,kern=-3,wob=2.6,star_r=54,star_w=1.
     W=lambda k:min(lw*.95,vein*.55+.62*vein*size[k]**.36)
     st=[(k,c) for k in range(n) if par[k]<0 for c in kids[k]]
     while st:
-        a,c=st.pop();ch=[a,c]
+        a,c=st.pop(0);ch=[a,c]
         while kids[c]:
             ks=sorted(kids[c],key=lambda z:-size[z]);st+=[(c,z) for z in ks[1:]];c=ks[0];ch.append(c)
         if len(ch)<3:continue
-        ws=[W(k) if par[k]>=0 else W(ch[1]) for k in ch];ws[-1]=0
-        if len(ch)>4:ws[-2]*=.7
-        ribs.append(ribbon([P[k] for k in ch],ws))
-    for k in range(34):                           # drips
+        big=W(ch[1]);kn,q=bolt(r,[P[k] for k in ch],vzig*(1 if len(ch)>6 else .5),7,15)
+        for k,p in zip(ch[1:],q[1:]):P[k]=p         # side branches start from the moved line
+        ribs.append(strike(kn,lambda t:big*1.15*(1-t)**.7*r.uniform(.85,1.15)))
+    for k in range(12):                           # drips
         a=m-r.uniform(0,1.02)*m;u=(m-a)/m;y=r.uniform(96,150)+40*max(0,u-.25)**1.6;l=r.uniform(35,105);w=r.uniform(.6,1.1)
         for z in(a,2*m-a):
             if star and abs(z-star)<star_r*.5:continue
@@ -137,5 +162,5 @@ def svg(u,label,fill='var(--accent)'):
             p+=s.replace(' -','-').strip()+'z'
     return f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {(c-a+4)*4:.0f} {(d-b+4)*4:.0f}" role="img" aria-label="{label}"><path fill="{fill}" fill-rule="evenodd" d="{p}"/></svg>'
 if __name__ == "__main__":
-    art = logo("anant*gram", seed=6, lw=5, gap=9.5, vein=2.6, wob=2.6, star_r=66, star_w=1.4)
+    art = logo("anant*gram", seed=12, lw=5, gap=10, vein=2.6, star_r=70, star_w=1.15, zig=5.6, vzig=4)
     open("anantagram/logo.svg", "w").write(svg(art, "Anantagram", "#7c7cff"))
