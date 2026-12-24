@@ -6,18 +6,23 @@ import { start } from './admin-server.mjs';
 const here = path.dirname(fileURLToPath(import.meta.url)), OUT = path.join(here, 'out', 'anantagram'); fs.mkdirSync(OUT, { recursive: true });
 const SITE = 'http://localhost:3300', img = n => path.join(here, '..', 'img', n), sleep = ms => new Promise(r => setTimeout(r, ms));
 let fail = 0; const check = (ok, name, d) => { console.log(ok ? 'PASS' : 'FAIL', name, d !== undefined ? JSON.stringify(d) : ''); if (!ok) fail++; };
-const { repo, close } = await start(); const b = await chromium.launch();
-const photos = () => JSON.parse(repo.read('anantagram/photos.json').toString()).months;
+const { blobs, close } = await start(); const b = await chromium.launch();
+const at = src => blobs.get(new URL(src).pathname.slice(8)), lists = () => [...blobs.keys()].filter(k => k.startsWith('anantagram/list/'));
+const photos = () => lists().length ? JSON.parse(blobs.get(lists()[0]).body).months : {};
 const post = (body, h = {}) => fetch(`${SITE}/api/gram`, { method: 'POST', body: JSON.stringify(body), headers: { 'content-type': 'application/json', ...h } });
-check((await fetch(`${SITE}/api/gram`)).status === 401, 'pictures without logging in → 401');
+{
+  const r = await fetch(`${SITE}/api/gram`); check(r.status === 200 && JSON.stringify(await r.json()) === '{"months":{}}', 'anyone can read the list');
+  check((await fetch(`${SITE}/api/gram?edit`)).status === 401, 'editing without logging in → 401');
+  const e = process.env, keep = { ...e };
+  e.BLOB_READ_WRITE_TOKEN = ''; const j = await (await fetch(`${SITE}/api/gram?edit`)).json(), pub = await fetch(`${SITE}/api/gram`); check(/Storage tab/.test(j.error) && pub.status === 200, 'no storage yet: says what to connect, the page still works', j.error);
+  e.BLOB_READ_WRITE_TOKEN = keep.BLOB_READ_WRITE_TOKEN; e.ADMIN_PASSWORD = ''; const k = await fetch(`${SITE}/api/gram?edit`); check(k.status === 503, 'no password yet → 503', (await k.json()).error); e.ADMIN_PASSWORD = keep.ADMIN_PASSWORD;
+  e.GITHUB_TOKEN = ''; const l = await fetch(`${SITE}/api/login`, { method: 'POST', body: '{"password":"test"}', headers: { 'content-type': 'application/json', 'x-admin': '1' } }); check(l.status === 200, 'logging in works without a GitHub token'); e.GITHUB_TOKEN = keep.GITHUB_TOKEN;
+}
 check((await post({})).status === 403, 'publishing without the header → 403');
 check((await post({}, { 'x-admin': '1' })).status === 401, 'publishing without logging in → 401');
 
 for (const [name, opts] of [['desktop', { viewport: { width: 1280, height: 800 } }], ['iphone-14', devices['iPhone 14']]]) {
   const ctx = await b.newContext(opts), errs = [];
-  // what the site would serve after a publish comes from the stand-in repository
-  await ctx.route('**/anantagram/photos.json', r => r.fulfill({ body: repo.read('anantagram/photos.json'), contentType: 'application/json' }));
-  await ctx.route('**/img/gram-*', r => { const f = repo.read(new URL(r.request().url()).pathname.slice(1)); return f ? r.fulfill({ body: f, contentType: 'image/jpeg' }) : r.fulfill({ status: 404 }); });
   const p = await ctx.newPage(); p.on('pageerror', e => errs.push(String(e))); p.on('dialog', d => d.accept());
   const now = () => p.evaluate(() => document.querySelector('#nums .on')?.getAttribute('aria-label'));
   if (name === 'desktop') { await p.goto(`${SITE}/anantagram/`); await sleep(600); check(await now() === 'January 2027, empty frame 1', 'nothing published: ten empty frames in January', await p.locator('.shot.empty').count()); await p.screenshot({ path: `${OUT}/empty-desktop.png` }); }
@@ -34,10 +39,10 @@ for (const [name, opts] of [['desktop', { viewport: { width: 1280, height: 800 }
   await p.locator('#grid button').first().click(); await p.screenshot({ path: `${OUT}/upload-${name}.png`, fullPage: true }); await p.click('#right');
   check(await p.locator('#grid img').nth(1).getAttribute('src') === first, `${name}: Later moves a picture one place`);
   await p.click('#save'); await p.waitForSelector('#status a', { timeout: 60000 });
-  const saved = photos()[month]; check(saved?.length === 10 && saved.every(x => repo.files().has(x.src) && x.w && !x.sha), `${name}: one commit with ten pictures`, repo.commits.get(repo.head).message);
-  check(!saved.some(x => repo.read(x.src).includes('Exif')), `${name}: no camera or location data left`);
-  await p.locator('#grid button').first().click(); await p.click('#del'); await p.click('#save'); await p.waitForFunction(() => document.querySelector('#status a')); 
-  check(photos()[month].length === 9 && !repo.files().has(saved[0].src), `${name}: a removed picture is deleted from the site`);
+  const saved = photos()[month]; check(saved?.length === 10 && saved.every(x => at(x.src) && x.w) && lists().length === 1, `${name}: ten pictures stored, one list`, lists());
+  check(!saved.some(x => at(x.src).body.includes('Exif')), `${name}: no camera or location data left`);
+  await p.locator('#grid button').first().click(); await p.click('#del'); await p.click('#save'); await p.waitForFunction(() => document.querySelector('#status a'));
+  check(photos()[month].length === 9 && !at(saved[0].src) && lists().length === 1, `${name}: a removed picture is deleted from the storage`);
 
   await p.goto(`${SITE}/anantagram/`); await sleep(1200);
   const M = name === 'desktop' ? 'January' : 'February';

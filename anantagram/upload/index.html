@@ -73,7 +73,7 @@ p { margin: 0 0 16px; color: var(--dim); max-width: 60ch; }
     let j = {}; try { j = await r.json(); } catch {}
     return { ...j, status: r.status, ok: r.ok, error: r.ok ? '' : j.error || 'Something went wrong. Try again in a moment.' };
   };
-  let months = {}, sha = '', list = [], sel = -1, dirty = false, busy = false, month = '';
+  let months = {}, version = '', list = [], sel = -1, dirty = false, busy = false, month = '';
   const mem = new Map();                           // pictures sent in this visit, shown from memory until the site has them
   const name = id => `${LONG[+id.slice(5) - 1]} ${id.slice(0, 4)}`;
   const say = (t, bad) => { $('status').textContent = t; $('status').className = bad ? 'bad' : ''; };
@@ -84,7 +84,7 @@ p { margin: 0 0 16px; color: var(--dim); max-width: 60ch; }
     list.forEach((p, i) => {
       const b = document.createElement('button'), im = document.createElement('img'), n = document.createElement('span');
       b.type = 'button'; b.className = i === sel ? 'sel' : ''; b.setAttribute('aria-pressed', i === sel); b.setAttribute('aria-label', `Picture ${i + 1}`);
-      im.src = p.url || mem.get(p.src) || '/' + p.src; im.alt = ''; n.textContent = i + 1; b.append(im, n);
+      im.src = p.url || mem.get(p.src) || p.src; im.alt = ''; n.textContent = i + 1; b.append(im, n);
       b.onclick = () => { if (busy) return; if (sel < 0) sel = i; else if (sel === i) sel = -1; else { list.splice(i, 0, ...list.splice(sel, 1)); sel = -1; touch(); } draw(); };
       $('grid').append(b);
     });
@@ -129,24 +129,24 @@ p { margin: 0 0 16px; color: var(--dim); max-width: 60ch; }
     const fresh = list.filter(p => !p.src);
     for (const [i, p] of fresh.entries()) {
       say(`Uploading ${i + 1} of ${fresh.length}`);
-      const r = await api('image', { method: 'POST', body: JSON.stringify({ name: `gram-${month}`, data: await b64(p.blob) }) });
+      const r = await api('gram/', { method: 'POST', body: JSON.stringify({ month, data: await b64(p.blob) }) });
       if (!r.ok) return stop(r);
-      p.src = r.path; p.sha = r.sha; mem.set(p.src, p.url);          // a retry carries on from here
+      p.src = r.src; mem.set(p.src, p.url);          // a retry carries on from here
     }
     say('Publishing');
-    const r = await api('gram', { method: 'POST', body: JSON.stringify({ month, baseSha: sha, photos: list.map(({ src, w, h, sha }) => ({ src, w, h, sha })) }) });
+    const r = await api('gram/', { method: 'POST', body: JSON.stringify({ month, version, photos: list.map(({ src, w, h }) => ({ src, w, h })) }) });
     if (!r.ok) return stop(r);
-    months = r.months; sha = r.sha; busy = false; show(month);
-    say('Published. Live in about a minute: '); const a = document.createElement('a'); a.href = `/anantagram/#${month}`; a.textContent = `see ${LONG[+month.slice(5) - 1]}`; $('status').append(a);
+    months = r.months; version = r.version; busy = false; show(month);
+    say('Published: '); const a = document.createElement('a'); a.href = `/anantagram/#${month}`; a.textContent = `see ${LONG[+month.slice(5) - 1]}`; $('status').append(a);
   };
 
   async function load() {
-    const r = await api('gram'); $('wait').hidden = true;
+    const r = await api('gram/?edit'); $('wait').hidden = true;
     if (r.status === 401) { $('login').hidden = false; return; }
     if (!r.ok) { $('wait').hidden = false; $('wait').textContent = r.error; return; }
     $('login').hidden = true; $('edit').hidden = $('bar').hidden = false;
-    if (dirty) { sha = r.sha; months = r.months; say('Logged in again. Press Publish.'); draw(); return; }
-    months = r.months; sha = r.sha;
+    if (dirty) { version = r.version; months = r.months; say('Logged in again. Press Publish.'); draw(); return; }
+    months = r.months; version = r.version;
     const now = new Date(), y = Math.max(FIRST, now.getFullYear()), ids = [];
     for (let k = FIRST; k <= y; k++) for (let m = 1; m <= 12; m++) ids.push(`${k}-${String(m).padStart(2, '0')}`);
     $('month').replaceChildren(...ids.map(id => new Option(name(id), id)));
@@ -154,7 +154,7 @@ p { margin: 0 0 16px; color: var(--dim); max-width: 60ch; }
     show(ids.includes(today) ? today : ids[0]);
   }
   $('login').onsubmit = async e => {
-    e.preventDefault(); const r = await api('login', { method: 'POST', body: JSON.stringify({ password: $('pw').value }) });
+    e.preventDefault(); const r = await api('login/', { method: 'POST', body: JSON.stringify({ password: $('pw').value }) });
     $('err').hidden = r.ok; $('err').textContent = r.error; if (r.ok) { $('pw').value = ''; load(); }
   };
   load();

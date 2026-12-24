@@ -16,8 +16,8 @@
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <link rel="preload" href="/fonts/geist-pixel-41cc3c73.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="preload" href="/anantagram/photos.json" as="fetch" crossorigin>
-<!-- Ten pictures a month on one sideways timeline. The pictures are listed in photos.json, which /anantagram/upload/ writes. -->
+<link rel="preload" href="/api/gram/" as="fetch" crossorigin>
+<!-- Ten pictures a month on one sideways timeline. The pictures come from api/gram.mjs, which /anantagram/upload/ fills. -->
 <style>
 @font-face { font-family: "Geist Pixel"; src: url(/fonts/geist-pixel-41cc3c73.woff2) format("woff2"); font-display: swap; }
 :root { color-scheme: dark; --ink: #f2f2f2; --dim: #8b8b8b; --line: rgba(255, 255, 255, .3); --accent: #7c7cff;
@@ -67,7 +67,7 @@ h1 img { display: block; width: 184px; height: auto; }
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
   let data;
-  try { const r = await fetch('/anantagram/photos.json', { cache: 'no-cache' }); if (!r.ok) throw 0; data = (await r.json()).months || {}; }
+  try { const r = await fetch('/api/gram/'); if (!r.ok) throw 0; data = (await r.json()).months || {}; }
   catch { $('note').hidden = false; rule.hidden = true; return; }
 
   // every month from the first one to the December of the last year with pictures
@@ -82,7 +82,7 @@ h1 img { display: block; width: 184px; height: auto; }
     list.forEach((p, i) => {
       const box = document.createElement('div'); box.className = 'shot' + (p ? '' : ' empty');
       const label = `${LONG[mo.m - 1]} ${mo.y}, ${p ? 'picture' : 'empty frame'} ${i + 1}`;
-      if (p) { const im = document.createElement('img'); im.loading = 'lazy'; im.decoding = 'async'; im.draggable = false; im.alt = label; im.src = '/' + p.src; box.append(im); }
+      if (p) { const im = document.createElement('img'); im.loading = 'lazy'; im.decoding = 'async'; im.draggable = false; im.alt = label; im.src = p.src; box.append(im); }
       if (mo.first < 0) mo.first = shots.length;
       shots.push({ box, label, r: p && p.w && p.h ? p.w / p.h : 1.5, m: k, n: i + 1 });
     });

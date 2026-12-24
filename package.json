@@ -8,10 +8,12 @@
     "test:admin": "node tests/friends.mjs && node tests/admin.mjs",
     "admin:local": "node tests/admin-server.mjs",
     "build": "node scripts/build-three.mjs && python3 scripts/optimize-images.py && node scripts/build-pages.mjs",
+    "build:blob": "node scripts/build-blob.mjs",
     "build:fonts": "python3 scripts/build-fonts.py",
     "perf": "node tests/perf.mjs"
   },
   "devDependencies": {
+    "@vercel/blob": "^3.0.1",
     "esbuild": "^0.24.2",
     "playwright": "~1.63.0",
     "serve": "^14.2.4",
