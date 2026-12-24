@@ -1,15 +1,19 @@
-"""Grows the Anantagram logo: anantagram/logo.svg.
+"""Grows the Anantagram logo: anantagram/logo.svg, and the link preview's thicker version (og.svg, screenshot it at 1200x630).
 
-    pip install numpy scipy shapely && python3 scripts/anantagram-logo.py
+    pip install numpy scipy shapely && python3 scripts/anantagram-logo.py [og.svg]
 
-The letters are the seed. Veins grow out of them until they fill the space around the word (space colonisation),
-so letters and branches end up equally thin. "*" is the middle A, an upright pentagram.
-Another seed gives another logo; lw, gap and vein set the thickness and how dense it gets.
+1. logo() draws the word flat: five letters and four around an A that is a pentagram, on a curve, bigger towards the ends.
+   Strokes break like lightning, run on into branches and horns, and fine veins fill the gaps. LOGO holds the settings;
+   another seed grows another logo.
+2. bend() wraps that round a horseshoe and looks into it, so the ends come towards you.
+3. svg3() writes it, darker where it is further away; with layers it gets thickness.
 """
-import math, random, warnings
+import math, random, sys, warnings
 warnings.filterwarnings("ignore")
 import numpy as np
+import shapely
 from scipy.spatial import cKDTree
+from shapely import contains_xy
 from shapely.geometry import Polygon
 from shapely.ops import unary_union
 
@@ -44,123 +48,144 @@ def ribbon(pts,ws):
         L.append((p[0]+nx*h,p[1]+ny*h));R.append((p[0]-nx*h,p[1]-ny*h))
     return Polygon(L+R[::-1]).buffer(0)
 
-def bolt(r, pts, amp, lo, hi):
-    """The same line as lightning: straight runs of lo to hi units that snap from side to side.
-    Returns the corners, and where each of the given points ended up."""
-    at = [0]
-    for a, b in zip(pts, pts[1:]): at.append(at[-1] + math.dist(a, b))
-    end, knots, d, side = at[-1], [(0, pts[0])], 0, r.choice((-1, 1))
-    def on(t):
-        i = max(0, min(len(pts) - 2, next((k for k, v in enumerate(at) if v >= t), len(at) - 1) - 1)); u = (t - at[i]) / ((at[i + 1] - at[i]) or 1)
-        return [pts[i][k] + (pts[i + 1][k] - pts[i][k]) * u for k in (0, 1)]
-    while True:
-        d += r.uniform(lo, hi) * (.55 if r.random() < .3 else 1)
-        if d > end - lo * .6: break
-        p, a, b = on(d), on(max(0, d - 4)), on(min(end, d + 4)); l = math.dist(a, b) or 1; o = side * amp * r.uniform(.5, 1.35)
-        knots.append((d, (p[0] - (b[1] - a[1]) / l * o, p[1] + (b[0] - a[0]) / l * o)))
-        if r.random() < .88: side = -side
-    knots.append((end, pts[-1])); out = []; k = 0
-    for t in at:
-        while k < len(knots) - 2 and knots[k + 1][0] < t: k += 1
-        (t0, a), (t1, b) = knots[k], knots[k + 1]; u = (t - t0) / ((t1 - t0) or 1); out.append((a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u))
-    return knots, out
-def strike(knots, w):
-    """A bolt with sharp corners, w(0..1) wide along its length."""
-    end = knots[-1][0] or 1; return ribbon([p for _, p in knots], [w(d / end) for d, _ in knots])
-def logo(text,seed=1,lw=5.2,gap=8.5,vein=1.5,kern=-3,wob=2.6,star_r=54,star_w=1.25,zig=4.6,vzig=3,szig=2.6):
-    r=random.Random(seed);sk=[];x=0
-    star=None
-    for ch in text:
-        if ch=='*':                               # an A as an upright pentagram
-            R=star_r;star=x+R*.95+2;x+=R*1.9+4+kern;continue
-        w,ss=G[ch]
-        for ps,wd,pk,_ in ss:sk.append(([(a+x,b) for a,b in ps],wd))
-        x+=w+kern
-    T=x-kern;m=T/2
-    def f(a,b):                                   # taller towards both ends
-        u=min(1.2,abs(a-m)/m);return a,50+(b-50)*(1.12+.38*u*u)
-    P=[];par=[];wid=[];ribs=[]                    # tree nodes; letters are the roots
-    for ps,wd in sk:
-        c=[f(*p) for p in bez(ps,60)];L=[c[0]]
-        for p in c[1:]:
-            if math.dist(p,L[-1])>=5.5:L.append(p)
-        k=lw*(.8+.3*min(1,wd/16));kn,q=bolt(r,L,zig,8,17)
-        ribs.append(strike(kn,lambda t:k*(.12 if t in(0,1) else r.uniform(.7,1.3))))
-        for p in q:P.append(p);par.append(-1)
-    if star:
-        cy=f(star,58)[1];pt=[(star+star_r*math.cos(-math.pi/2+k*2*math.pi/5),cy+star_r*1.12*math.sin(-math.pi/2+k*2*math.pi/5)) for k in range(5)]
-        for k in range(5):
-            a,b=pt[k],pt[(k+2)%5];n=24;kn,q=bolt(r,[(a[0]+(b[0]-a[0])*i/n,a[1]+(b[1]-a[1])*i/n) for i in range(n+1)],szig,8,15)
-            ribs.append(strike(kn,lambda t:lw*star_w*(.35 if t in(0,1) else r.uniform(.75,1.25))))
-            for d,p in kn[1:-1]:                   # sparks off its corners
-                if math.hypot(p[0]-star,p[1]-cy)>star_r*.55 and r.random()<.4:
-                    h=math.atan2(p[1]-cy,p[0]-star)+r.uniform(-.6,.6);l=r.uniform(6,13);e=(p[0]+math.cos(h)*l,p[1]+math.sin(h)*l)
-                    ribs.append(ribbon([p,((p[0]+e[0])/2+r.uniform(-2,2),(p[1]+e[1])/2+r.uniform(-2,2)),e],[lw*.7,lw*.45,0]))
-        for a in pt:P.append(a);par.append(-1)     # veins only leave from its five points
-    # food for the veins, mirrored so the outline is symmetrical
+def crackle(r,pts,rough,mn=7):
+    """Midpoint displacement: breaks at every scale, so no two kinks are alike."""
+    out=[pts[0]]
+    def split(a,b,k):
+        l=math.dist(a,b)
+        if l<mn*r.uniform(.8,2.1):out.append(b);return
+        t=r.uniform(.33,.67);o=l*rough*r.gauss(0,1)*.5;o=max(-l*.3,min(l*.3,o))
+        m=(a[0]+(b[0]-a[0])*t-(b[1]-a[1])/l*o,a[1]+(b[1]-a[1])*t+(b[0]-a[0])/l*o);split(a,m,k+1);split(m,b,k+1)
+    for a,b in zip(pts,pts[1:]):split(a,b,0)
+    return out
+def grow(r,x,y,ang,ln,w,depth,curl=0,fork=.3,nodes=None,jag=.42):
+    out=[];pts=[(x,y)];ws=[0 if w>7 else w*.8];d=0;j=0;side=r.choice((-1,1))
+    while d<ln:
+        st=r.uniform(4,13)*(.6+.4*min(1,ln/120));d+=st;t=min(1,d/ln);j=-j*.55+r.gauss(0,jag);a=ang+curl*t+j
+        x+=math.cos(a)*st;y+=math.sin(a)*st;pts.append((x,y));ws.append(w*(min(1,.3+t*5) if w>7 else 1)*(1-t)**.8*r.uniform(.75,1.25))
+        if nodes is not None:nodes.append((x,y))
+        if depth and .06<t<.9 and r.random()<fork:
+            side=-side if r.random()<.75 else side
+            out+=grow(r,x,y,a+side*r.uniform(.35,1.15),ln*(1-t*.7)*r.choice((.12,.18,.3,.42,.6))+5,ws[-1]*r.uniform(.5,.85),depth-1,-side*r.uniform(0,.9),fork,nodes,jag)
+    ws[-1]=0;return out+[ribbon(pts,ws)]
+def logo(seed,H=330,bow=60,lean=.8,inner=.9,outer=1.75,power=1.5,lw=5.2,star=1.15,horns=(),reach=26,gap=9.5,vein=1.5,hair=26,drips=26,rough=.3,tight=.86,starw=1.35,noise=30,armw=55,fray=0,sparks=0):
+    r=random.Random(seed);rs=np.random.RandomState(seed);ribs=[];N=[]
+    S=lambda u:inner+(outer-inner)*min(1.15,abs(u))**power
+    def world(u,dx,dy,rot=0):
+        X=u*H;Y=bow*u*u;th=math.atan(2*bow*u/H)*lean+rot;return X+dx*math.cos(th)-dy*math.sin(th),Y+dx*math.sin(th)+dy*math.cos(th)
+    # the star in the middle, five letters squeezed in on one side and four on the other
+    h0=50*star;arm=armw*star
+    for sgn,word in((-1,'tnana'),(1,'gram')):
+        raw=[];x=0
+        for i,ch in enumerate(word):
+            s=S((i+1)/len(word));wd=G[ch][0]*s;raw.append((ch,x+wd/2,wd));x+=wd
+        k=(H-arm*.8)/x
+        for i,(ch,c,wd) in enumerate(raw):
+            u=sgn*(arm*.8+c*k)/H;s=S(u);sx=wd*k/G[ch][0]*(1/tight if ch in'na' else 1.08);rot=r.uniform(-.09,.09);off=r.uniform(-6,6)*s
+            for ps,w0,pk,_ in G[ch][1]:
+                P=[world(u,(a-G[ch][0]/2)*sx+r.uniform(-2,2),(b-50)*s+off,rot) for a,b in bez(ps,7)]
+                q=crackle(r,P,rough,6);n=len(q);k0=lw*(.55+.6*min(1,w0/17))*(.75+.35*s);pm=r.uniform(.3,.65)
+                ws=[k0*(.12+math.sin(math.pi*min(1,max(0,(i/(n-1))**(math.log(.5)/math.log(pm)))))**.7)*r.uniform(.7,1.3) for i in range(n)];ribs.append(ribbon(q,ws));N+=q
+                for e,(p,b) in enumerate(((q[0],P[1]),(q[-1],P[-2]))):      # every stroke runs on into a branch
+                    a=math.atan2(p[1]-b[1],p[0]-b[0]);L=reach*s*math.exp(r.gauss(-.1,.65))*(.5+abs(u));L*=(1 if w0>10 else .6)
+                    ribs+=grow(r,*p,a+r.uniform(-.25,.25)+sgn*(.25 if math.sin(a)>0 else -.25)*-abs(u),L,k0*.62,2,r.uniform(-.7,.7),.3,N)
+    LN=list(N)
+    for _ in range(noise):                          # stray strokes, as heavy as the letters, for the eye to trip over
+        p=r.choice(LN);u=p[0]/H
+        if abs(p[0])<arm*1.05:continue
+        out=math.atan2(p[1]-bow*u*u,p[0]*.35);ribs+=grow(r,*p,out+r.uniform(-1,1),r.uniform(28,85)*S(u)*.8,lw*r.uniform(.5,.95),2,r.uniform(-1.2,1.2),.3,N)
+    for ang,ln,w,curl,u,v in horns:                 # same plan on both sides, never the same horn
+        for sgn in(-1,1):
+            p=world(sgn*u*r.uniform(.94,1.04),0,v*50*S(u)*r.uniform(.85,1.1));a=ang+r.uniform(-.16,.16);a=a if sgn>0 else math.pi-a;p=min(LN,key=lambda z:math.dist(z,p))
+            for lo,hi,k in((10,22,.8),(24,42,.65),(44,70,.5)):   # roots, so a horn grips the letter it grows from
+                c=[z for z in LN if lo<math.dist(z,p)<hi and math.cos(math.atan2(z[1]-p[1],z[0]-p[0])-a)<.35]
+                if c:z=min(c,key=lambda z:math.cos(math.atan2(z[1]-p[1],z[0]-p[0])-a));q=(p[0]+math.cos(a)*9,p[1]+math.sin(a)*9);ribs.append(ribbon([q,p,((p[0]+z[0])/2+2,(p[1]+z[1])/2-2),z],[w*.3,w*k*.8,w*k*.5,0]))
+            ribs+=grow(r,*p,a,ln*r.uniform(.78,1.22),w*r.uniform(.85,1.15),3,sgn*curl*r.uniform(.7,1.3),.36,N,.36)
+    # the A
+    top,low=(-h0*1.32,h0*1.12);y=top+(low-top)*.56;ft=46*star;pt=[(0,top),(arm,y+r.uniform(-4,4)),(ft,low),(-ft,low+r.uniform(-3,5)),(-arm,y+r.uniform(-4,4))]
+    SQ=[]
+    for a,b,w in((0,2,1.3),(0,3,1.3),(4,1,1.1),(1,3,.85),(4,2,.85)):
+        q=crackle(r,[pt[a],pt[b]],.11,9);n=len(q);SQ.append(q);ribs.append(ribbon(q,[lw*starw*w*(.4 if i in(0,n-1) else r.uniform(.75,1.25)) for i in range(n)]))
+    for p,a,l in zip(pt,(-math.pi/2,-.25,1.2,1.95,math.pi+.25),(40,20,44,40,20)):ribs+=grow(r,*p,a+r.uniform(-.2,.2),l*star*r.uniform(.7,1.3),lw*starw*.9,2,r.uniform(-.4,.4),.3,N)
+    hole=Polygon([pt[0],(ft*.6,y-6),pt[1],(ft*.95,y+14),pt[2],pt[3],(-ft*.95,y+14),pt[4],(-ft*.6,y-6)]).buffer(7)
+    # hairline veins in the gaps, out to a ragged edge
+    ph=[r.uniform(0,6.3) for _ in range(8)];nz=lambda u,k:abs(math.sin(u*5+ph[k])+.7*math.sin(u*11+ph[k+1])+.6*math.sin(u*23+ph[k+2]))
     A=[]
-    ph=[r.uniform(0,6.3) for _ in range(6)]
-    while len(A)<9000:
-        a=r.uniform(-105,m);b=r.uniform(-130,265);u=(m-a)/m
-        rag=9*math.sin(a*.11+ph[0])+7*math.sin(a*.23+ph[1])
-        top=-28-46*max(0,u-.25)**1.6+rag;bot=132+40*max(0,u-.25)**1.6-rag+14*math.exp(-(u/.12)**2)
-        side=-34+10*math.sin(b*.09+ph[2])+8*math.sin(b*.21+ph[3])
-        d=max(top-b,b-bot,(side-a),0)             # how far outside the block
-        if d>62 or r.random()>math.exp(-d/20):continue
-        A+=[(a,b),(2*m-a,b)]
-    sy=.62;S=np.array([1,sy]);A=np.array(A)
-    if star:A=A[np.hypot(A[:,0]-star,(A[:,1]-cy)/1.12)>star_r*.97]
-    A=A*S;P=[(p[0],p[1]*sy) for p in P];step=3.6
-    rs=np.random.RandomState(seed)
-    t=cKDTree(P);A=A[t.query(A)[0]>gap*.62]
-    for it in range(400):
-        t=cKDTree(P);d,i=t.query(A)
-        A=A[d>gap*.62];i=i[d>gap*.62];d=d[d>gap*.62]
-        near=d<60
+    while len(A)<11000:
+        u=r.uniform(-1.18,1.18);s=S(u);e=hair*s*(.25+nz(u,0 if (up:=r.random()<.5) else 4));v=r.uniform(0,58*s+e)*(-1 if up else 1);
+        if fray and abs(u)>1.18-fray*(.25+.75*abs(math.sin(v*.045+ph[1]+(u>0)*2)+.6*math.sin(v*.11+ph[3])))/1.2-fray*(v/(58*s))**2*.6:continue
+        A.append(world(u,0,v))
+    A=np.array(A);A=A[~contains_xy(hole,A[:,0],A[:,1])];P=list(N);par=[-1]*len(P);t=cKDTree(P);A=A[t.query(A)[0]>gap*.6]
+    for it in range(260):
+        if not len(A):break
+        t=cKDTree(P);d,i=t.query(A);kq=d>gap*.6;A=A[kq];i=i[kq];d=d[kq];near=d<48
         if not near.any():break
         V={}
         for a,k in zip(A[near],i[near]):
             v=a-np.array(P[k]);V[k]=V.get(k,0)+v/np.linalg.norm(v)
         new=0
         for k,v in V.items():
-            p=np.array(P[k]);out=np.array([(p[0]-m)/m*.35,(p[1]-50*sy)/60]);v=v/(np.linalg.norm(v)+1e-9)+.35*out+rs.normal(0,.38,2)
-            q=p+v/(np.linalg.norm(v)+1e-9)*step
-            if t.query(q)[0]<step*.55:continue
+            v=v/(np.linalg.norm(v)+1e-9)+rs.normal(0,.6,2);q=np.array(P[k])+v/(np.linalg.norm(v)+1e-9)*4
+            if t.query(q)[0]<2.4:continue
             P.append(tuple(q));par.append(k);new+=1
         if not new:break
-    n=len(P);kids=[[] for _ in range(n)];size=[1]*n
+    n=len(P);kids=[[] for _ in range(n)];sz=[1]*n
     for k in range(n-1,-1,-1):
-        if par[k]>=0:kids[par[k]].append(k);size[par[k]]+=size[k]
-    P=[(a,b/sy) for a,b in P]
-    W=lambda k:min(lw*.95,vein*.55+.62*vein*size[k]**.36)
-    st=[(k,c) for k in range(n) if par[k]<0 for c in kids[k]]
+        if par[k]>=0:kids[par[k]].append(k);sz[par[k]]+=sz[k]
+    st=[(k,c) for k in range(n) if par[k]<0 for c in kids[k]];tips=[]
     while st:
-        a,c=st.pop(0);ch=[a,c]
+        a,c=st.pop();ch=[a,c]
         while kids[c]:
-            ks=sorted(kids[c],key=lambda z:-size[z]);st+=[(c,z) for z in ks[1:]];c=ks[0];ch.append(c)
-        if len(ch)<3:continue
-        big=W(ch[1]);kn,q=bolt(r,[P[k] for k in ch],vzig*(1 if len(ch)>6 else .5),7,15)
-        for k,p in zip(ch[1:],q[1:]):P[k]=p         # side branches start from the moved line
-        ribs.append(strike(kn,lambda t:big*1.15*(1-t)**.7*r.uniform(.85,1.15)))
-    for k in range(12):                           # drips
-        a=m-r.uniform(0,1.02)*m;u=(m-a)/m;y=r.uniform(96,150)+40*max(0,u-.25)**1.6;l=r.uniform(35,105);w=r.uniform(.6,1.1)
-        for z in(a,2*m-a):
-            if star and abs(z-star)<star_r*.5:continue
-            ribs.append(Polygon([(z-w,y),(z+w,y),(z+.2,y+l),(z-.2,y+l)]))
-    return unary_union([g.buffer(0) for g in ribs]).simplify(.22)
-def svg(u,label,fill='var(--accent)'):
-    a,b,c,d=u.bounds;p='';ox,oy=a-2,b-2
+            ks=sorted(kids[c],key=lambda z:-sz[z]);st+=[(c,z) for z in ks[1:]];c=ks[0];ch.append(c)
+        w=min(lw*.8,vein*(.6+.45*sz[ch[1]]**.36));q=[P[ch[0]]]+[P[k] for k in ch[1:-1] if r.random()<.62]+[P[ch[-1]]];m=len(q)-1
+        ribs.append(ribbon(q,[w*(1-i/m)**.6*r.uniform(.8,1.25) for i in range(m+1)]));tips.append(P[ch[-1]])
+    art=unary_union([g.buffer(0) for g in ribs]).buffer(.3).buffer(-.12)
+    parts=[g for g in getattr(art,'geoms',[art]) if g.area>260];cloud=[p for g in parts for p in g.exterior.coords]
+    lows=[p for p in cloud if p[1]>bow*(p[0]/H)**2+36*S(p[0]/H)];dr=[]
+    for p in r.sample(lows,min(drips,len(lows))):   # drips hang from something
+        l=r.choice((14,22,34,55,80))*r.uniform(.7,1.3);w=r.uniform(.5,1.05);dr.append(Polygon([(p[0]-w,p[1]-3),(p[0]+w,p[1]-3),(p[0]+.15,p[1]+l),(p[0]-.15,p[1]+l)]))
+    if sparks:                                      # offshoots on the star, drawn with their own dice so the rest stays the same
+        r2=random.Random(sparks);mid=(0,(top+low)/2)
+        for q in SQ:
+            for a,p,b in zip(q,q[1:],q[2:]):
+                if r2.random()>.8:continue
+                t=math.atan2(b[1]-a[1],b[0]-a[0]);side=r2.choice((-1,1));inside=math.cos(t+side*1.57-math.atan2(mid[1]-p[1],mid[0]-p[0]))>0
+                L=r2.choice((9,14,20,30))*r2.uniform(.8,1.3)*(.95 if inside else 1.6)
+                dr+=grow(r2,*p,t+side*r2.uniform(.7,1.35),L,lw*starw*r2.uniform(.45,.7),1 if L>12 else 0,r2.uniform(-.8,.8),.35,None,.4)
+        dr=[g.buffer(0) for g in dr]
+    return unary_union(parts+dr).simplify(.22)
+
+LOGO=dict(seed=8,sparks=4,bow=-80,lw=5,gap=7.5,vein=2,hair=30,noise=46,star=1.3,H=320,horns=[(-.45,270,18,-2.0,.98,-.9),(-.15,150,11,-.7,1.02,-.1),(.45,160,12,.5,1,.6),(1.0,190,14,.6,.86,.9),(1.4,150,10,.2,.45,.9),(1.6,130,9,.3,.2,1)])
+def bend(art,turn,near,eye,ends=True):
+    """Wrap the flat logo round a horseshoe and look at it. turn: how far the ends come round (degrees);
+    near: how much bigger the closest part is than the furthest; eye: height of the viewer (y grows down)."""
+    a,b,c,d=art.bounds;m=0;half=max(-a,c);T=math.radians(turn);R=half/T;dep=R*(1-math.cos(T))   # depth between middle and ends
+    D=dep*near/(near-1)                                       # distance to the furthest part
+    def f(P):
+        import numpy as np
+        ph=(P[:,0]-m)/R;z=R*(1-np.cos(ph));k=D/(D-z) if ends else D/(D-dep+z)
+        return np.stack([R*np.sin(ph)*k,(P[:,1]-eye)*k],1)
+    g=shapely.transform(shapely.segmentize(art,6),f);return shapely.make_valid(g).simplify(.18)
+def path(u,ox,oy,q=3):
+    p=''
     for g in getattr(u,'geoms',[u]):
-        if g.area<5:continue
-        for rg in [g.exterior,*[i for i in g.interiors if Polygon(i).area>1.5]]:
-            px=py=None;s=''
+        if g.geom_type!='Polygon' or g.area<3:continue
+        for rg in [g.exterior,*[i for i in g.interiors if shapely.Polygon(i).area>1.2]]:
+            px=None;s=''
             for X,Y in rg.coords[:-1]:
-                X=round((X-ox)*4);Y=round((Y-oy)*4)
+                X=round((X-ox)*q);Y=round((Y-oy)*q)
                 if px is None:s=f'M{X} {Y}l'
                 elif (X,Y)!=(px,py):s+=f'{X-px} {Y-py} '
                 px,py=X,Y
             p+=s.replace(' -','-').strip()+'z'
-    return f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {(c-a+4)*4:.0f} {(d-b+4)*4:.0f}" role="img" aria-label="{label}"><path fill="{fill}" fill-rule="evenodd" d="{p}"/></svg>'
+    return p
+def svg3(u,mid,end,layers=0,step=.008,vy=0,side=('#2a2780','#3f3bb0'),q=3):
+    a,b,c,d=u.bounds;pad=4;half=max(-a,c);ox,oy=-half-pad,b-pad;W,H=(2*half+2*pad)*q,(d-b+2*pad)*q
+    grad=lambda i,m,e:f'<linearGradient id="{i}" gradientUnits="userSpaceOnUse" x1="0" x2="{W:.0f}" y1="0" y2="0"><stop offset="0" stop-color="{e}"/><stop offset=".5" stop-color="{m}"/><stop offset="1" stop-color="{e}"/></linearGradient>'
+    cx,cy=W/2,(vy-oy)*q;D=path(u,ox,oy,q)
+    body=''.join(f'<use href="#p" fill="url(#s)" transform="translate({cx*(1-k):.1f} {cy*(1-k):.1f}) scale({k:.4f})"/>' for k in[1-step*i for i in range(layers,0,-1)])
+    return f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {W:.0f} {H:.0f}" role="img" aria-label="Anantagram"><defs><path id="p" fill-rule="evenodd" d="{D}"/>{grad("g",mid,end)}{grad("s",*side) if layers else ""}</defs>{body}<use href="#p" fill="url(#g)"/></svg>'
 if __name__ == "__main__":
-    art = logo("anant*gram", seed=12, lw=5, gap=10, vein=2.6, star_r=70, star_w=1.15, zig=5.6, vzig=4)
-    open("anantagram/logo.svg", "w").write(svg(art, "Anantagram", "#7c7cff"))
+    shape = bend(logo(**LOGO), 74, 2.15, 105)
+    open("anantagram/logo.svg", "w").write(svg3(shape, "#6663e6", "#9393ff"))
+    if len(sys.argv) > 1: open(sys.argv[1], "w").write(svg3(shape, "#7f7fff", "#a6a6ff", 22, .0024, 0))
