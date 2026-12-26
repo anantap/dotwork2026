@@ -37,24 +37,33 @@ for (const [name, opts] of [['desktop', { viewport: { width: 1280, height: 800 }
   if (name === 'desktop') { await p.goto(`${SITE}/anantagram/`); await sleep(600); check(await now() === 'December 2026, empty frame 1', 'nothing published: ten empty frames in December', await p.locator('.shot.empty').count()); check(await p.locator('#nums .third').count() === 18, 'two third stops between the numbers'); await p.screenshot({ path: `${OUT}/empty-desktop.png` }); }
   check(!(await (await fetch(`${SITE}/anantagram/`)).text()).includes('upload/"'), `${name}: no link to the upload page`);
 
+  const month = name === 'desktop' ? '2027-01' : '2027-02', M = name === 'desktop' ? 'January' : 'February'; await p.clock.setFixedTime(new Date(`${month}-28T12:00:00`));
   await p.goto(`${SITE}/anantagram/upload/`); await p.waitForSelector('#login:not([hidden])');
   await p.fill('#pw', 'wrong'); await p.click('#login button'); await p.waitForSelector('#err:not([hidden])'); check(true, `${name}: wrong password shows an error`);
-  await p.fill('#pw', 'test'); await p.click('#login button'); await p.waitForSelector('#edit:not([hidden])');
-  const month = name === 'desktop' ? '2027-01' : '2027-02'; await p.selectOption('#month', month);
-  const set = ['kinfill.jpg', 'nvd.jpg', 'gdh.jpg', 'riserve.jpg', 'ukur-0.jpg', 'ukur-1.jpg', 'ukur-5.jpg', 'eneco.jpg', 'cpc-00.jpg', 'cpc-01.jpg', 'cpc-02.jpg'].map(img);
-  await p.setInputFiles('#pick', set); await p.waitForFunction(() => !document.querySelector('#save').disabled, null, { timeout: 60000 });
-  check(await p.locator('#grid img').count() === 10, `${name}: eleven picked, ten kept`, await p.textContent('#status'));
-  const first = await p.locator('#grid img').first().getAttribute('src');
-  await p.locator('#grid button').first().click(); await p.screenshot({ path: `${OUT}/upload-${name}.png`, fullPage: true }); await p.click('#right');
-  check(await p.locator('#grid img').nth(1).getAttribute('src') === first, `${name}: Later moves a picture one place`);
-  await p.click('#save'); await p.waitForSelector('#status a', { timeout: 60000 });
+  await p.fill('#pw', 'test'); await p.click('#login button'); await p.waitForSelector('#film:not([hidden])'); await sleep(500);
+  check(await now() === `Add photos to ${M}`, `${name}: upload opens on this month's plus`, await now()); await p.screenshot({ path: `${OUT}/upload-plus-${name}.png` });
+  const share = () => p.textContent('#share'), sent = () => p.waitForFunction(() => /is up/.test(document.querySelector('#say').textContent), null, { timeout: 60000 }), own = () => p.locator('#film .shot:not(.plus) img').count();
+  const before = await own(), files = ['kinfill.jpg', 'nvd.jpg', 'gdh.jpg', 'riserve.jpg', 'ukur-0.jpg', 'ukur-1.jpg', 'ukur-5.jpg', 'eneco.jpg', 'cpc-00.jpg', 'cpc-01.jpg', 'cpc-02.jpg'].map(img);
+  await p.evaluate(() => { document.querySelector('#pick').addEventListener('click', () => { window.opened = true; }); });
+  const box = await p.locator('.plus').last().boundingBox(), pick = async list => { const w = p.waitForEvent('filechooser'); await p.mouse.click(box.x + box.width / 2, box.y + box.height / 2); await (await w).setFiles(list); await p.waitForFunction(() => document.querySelector('#share').textContent === 'Share' && !document.querySelector('#share').disabled, null, { timeout: 60000 }); };
+  await pick(files); check(await p.evaluate(() => window.opened), `${name}: tapping the plus opens the picker`);
+  check(await own() === before + 10, `${name}: eleven picked, ten kept`, await p.textContent('#say')); await p.screenshot({ path: `${OUT}/upload-${name}.png` });
+  const src = () => p.evaluate(() => { const i = [...document.querySelectorAll('#nums button')].findIndex(b => b.classList.contains('on')); return document.querySelectorAll('.shot')[i].firstChild.src; });
+  await sleep(300); const first = await src(), n1 = await now(); await p.click('#right'); await sleep(300);
+  check(await src() === first && n1 !== await now(), `${name}: the arrow moves a picture one place`, [n1, await now()]);
+  // the connection drops halfway: nothing is lost, and trying again finishes it
+  let calls = 0; await p.route('**/api/gram/', r => r.request().method() === 'POST' && ++calls === 4 ? r.abort() : r.continue());
+  const old = JSON.stringify(photos()); await p.click('#share'); await p.waitForFunction(() => /No connection/.test(document.querySelector('#say').textContent), null, { timeout: 30000 });
+  check(JSON.stringify(photos()) === old && await own() === before + 10 && await share() === 'Share', `${name}: a dropped connection changes nothing and keeps the pictures`);
+  await p.click('#share'); await sent(); await p.unroute('**/api/gram/'); check(await share() === 'Send link', `${name}: then it offers the link`);
   const saved = photos()[month]; check(saved?.length === 10 && saved.every(x => at(x.src) && x.w) && lists().length === 1, `${name}: ten pictures stored, one list`, lists());
   check(!saved.some(x => at(x.src).body.includes('Exif')), `${name}: no camera or location data left`);
-  await p.locator('#grid button').first().click(); await p.click('#del'); await p.click('#save'); await p.waitForFunction(() => document.querySelector('#status a'));
-  check(photos()[month].length === 9 && !at(saved[0].src) && lists().length === 1, `${name}: a removed picture is deleted from the storage`);
+  for (const [m, l] of Object.entries(JSON.parse(old))) check(JSON.stringify(photos()[m]) === JSON.stringify(l), `${name}: ${m} is untouched`);
+  await p.reload(); await p.waitForSelector('#film:not([hidden])'); await sleep(700); check(/picture 10$/.test(await now()), `${name}: a full month has no plus and opens on its last picture`, await now());
+  await p.click('#r'); await sleep(300); await p.click('#share'); await sent();
+  check(photos()[month].length === 9 && !at(saved[9].src) && at(saved[0].src) && lists().length === 1, `${name}: a removed picture is deleted from the storage, the others stay`);
 
   await p.goto(`${SITE}/anantagram/`); await sleep(1200);
-  const M = name === 'desktop' ? 'January' : 'February';
   check(await now() === `${M} 2027, picture 1`, `${name}: opens on the newest month`, await now());
   check(await p.evaluate(() => document.querySelector('.shot img').naturalWidth > 0 || document.querySelectorAll('.shot img')[9]?.naturalWidth > 0), `${name}: pictures load`);
   check(await p.evaluate(() => document.querySelector('h1 img').naturalWidth > 0), `${name}: the logo loads`);
@@ -67,15 +76,16 @@ for (const [name, opts] of [['desktop', { viewport: { width: 1280, height: 800 }
 }
 { // the day each picture was taken
   const ctx = await b.newContext(devices['iPhone 14']), p = await ctx.newPage(), errs = []; p.on('pageerror', e => errs.push(String(e)));
-  const days = () => p.locator('#grid span').allTextContents();
-  await p.goto(`${SITE}/anantagram/upload/`); await p.waitForSelector('#login:not([hidden])'); await p.fill('#pw', 'test'); await p.click('#login button'); await p.waitForSelector('#edit:not([hidden])'); await p.selectOption('#month', '2027-03');
-  await p.setInputFiles('#pick', [dated('kinfill.jpg', '2027:03:19 08:00:00'), dated('nvd.jpg', '2027:03:03 12:00:00'), dated('gdh.jpg', '2027:03:12 18:30:00'), dated('eneco.jpg', '2027:03:12 09:15:00'), dated('riserve.jpg', '2027:02:27 10:00:00')]);
-  await p.waitForFunction(() => /another month/.test(document.querySelector('#status').textContent), null, { timeout: 30000 });
-  check((await days()).join() === '3,12,12,19,–', 'days come from the pictures, in order; another month stays empty', [await days(), await p.textContent('#status')]);
-  await p.locator('#grid button').nth(4).click(); await p.selectOption('#day', '7'); check((await days()).join() === '3,7,12,12,19', 'setting a day puts the picture in its place', await days());
-  check(await p.locator('#left').isDisabled() && await p.locator('#right').isDisabled(), 'pictures with different days can’t swap'); await p.locator('#grid button').nth(2).click(); check(await p.locator('#left').isDisabled() && !await p.locator('#right').isDisabled(), 'pictures from the same day can');
+  const days = async () => (await p.locator('#nums button').allTextContents()).slice(-6).join(), text = q => p.textContent(q), seen = q => p.locator(q).isVisible();
+  await p.clock.setFixedTime(new Date('2027-03-28T12:00:00')); await p.goto(`${SITE}/anantagram/upload/`); await p.waitForSelector('#login:not([hidden])'); await p.fill('#pw', 'test'); await p.click('#login button'); await p.waitForSelector('#film:not([hidden])'); await sleep(500);
+  const w = p.waitForEvent('filechooser'), box = await p.locator('.plus').last().boundingBox(); await p.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2);
+  await (await w).setFiles([dated('kinfill.jpg', '2027:03:19 08:00:00'), dated('nvd.jpg', '2027:03:03 12:00:00'), dated('gdh.jpg', '2027:03:12 18:30:00'), dated('eneco.jpg', '2027:03:12 09:15:00'), dated('riserve.jpg', '2027:02:27 10:00:00')]);
+  await p.waitForFunction(() => /another month/.test(document.querySelector('#say').textContent), null, { timeout: 30000 }); await sleep(300);
+  check(await days() === '3,12,12,19,–,+', 'days come from the pictures, in order; another month stays empty', [await days(), await text('#say'), await text('#dayt')]);
+  check(await text('#dayt') === 'Set day', 'it stops at the picture that needs a day'); await p.selectOption('#day', '7'); await sleep(300); check(await days() === '3,7,12,12,19,+' && await text('#dayt') === 'Mar 7', 'setting a day puts the picture in its place', await days());
+  check(!await seen('#left') && !await seen('#right'), 'pictures with different days can’t swap'); await p.keyboard.press('ArrowRight'); await p.locator('#film').focus(); await sleep(900); if (await text('#dayt') === 'Mar 7') { await p.keyboard.press('ArrowRight'); await sleep(900); } check(!await seen('#left') && await seen('#right'), 'pictures from the same day can', await text('#dayt'));
   await p.screenshot({ path: `${OUT}/upload-days.png` });
-  await p.click('#save'); await p.waitForSelector('#status a', { timeout: 60000 }); check(photos()['2027-03'].map(x => x.day).join() === '3,7,12,12,19', 'the days are stored');
+  await p.click('#share'); await p.waitForFunction(() => /is up/.test(document.querySelector('#say').textContent), null, { timeout: 60000 }); check(photos()['2027-03'].map(x => x.day).join() === '3,7,12,12,19', 'the days are stored');
   await p.goto(`${SITE}/anantagram/`); await sleep(1000); check((await p.locator('#nums button').allTextContents()).slice(-5).join() === '3,7,12,12,19', 'the scale shows them'); await p.screenshot({ path: `${OUT}/page-days.png` });
   const at = () => p.evaluate(() => location.hash); check(await at() === '', 'the address stays clean until you move');
   await p.keyboard.press('ArrowRight'); await sleep(900); check(await at() === '#2027-03', 'then it names the month', await at());
